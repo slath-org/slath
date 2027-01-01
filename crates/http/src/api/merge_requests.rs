@@ -86,6 +86,9 @@ pub struct MergeRequest {
     pub updated_at: String,
     pub closed_at: Option<String>,
     pub merged_at: Option<String>,
+    /// Once it's merged: the commit that the target branch was at then, such
+    /// as the merge commit.
+    pub merged_oid: Option<String>,
     /// Merge when ready, if set.
     pub auto_merge: Option<AutoMergeJson>,
     /// Its place in the merge queue of its target, if it waits there.
@@ -218,6 +221,7 @@ fn mr_json(
         updated_at: ts(m.updated_at),
         closed_at: m.closed_at.map(ts),
         merged_at: m.merged_at.map(ts),
+        merged_oid: m.merged_oid,
     }
 }
 

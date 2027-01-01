@@ -27559,6 +27559,13 @@
               "null"
             ]
           },
+          "merged_oid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Once it's merged: the commit that the target branch was at then, such\nas the merge commit."
+          },
           "number": {
             "type": "integer",
             "format": "int32"

@@ -177,6 +177,8 @@ fn conf_review_05_rebase_keeps_headers_and_authors_and_drops_signatures() {
     );
     c.push(&w, "HEAD:refs/heads/signed");
     let (n, head) = c.open_mr("signed");
+    let path = format!("/merge-requests/{n}");
+    assert!(c.api("GET", &path, None).json()["merged_oid"].is_null());
     advance_main(&c, &w, "m.txt");
     // A stale head is refused.
     let r = c.merge(n, &"0".repeat(40), "rebase");
@@ -184,6 +186,8 @@ fn conf_review_05_rebase_keeps_headers_and_authors_and_drops_signatures() {
     let r = c.merge(n, &head, "rebase");
     assert_eq!(r.status, 200, "{}", r.body);
     assert_eq!(r.json()["state"], "merged");
+    let tip = c.server(&["rev-parse", "refs/heads/main"]);
+    assert_eq!(r.json()["merged_oid"], tip.trim());
     let landed = c.raw("refs/heads/main");
     let original = c.raw(&crafted);
     assert_eq!(landed.change_id(), Some(id));

@@ -50,7 +50,8 @@ secrets as if you had pushed it.
 
 In the API, send
 `{"strategy": "rebase", "expected_head_oid": "<the commit you've reviewed>"}`
-to `POST …/merge-requests/{n}/merge`.
+to `POST …/merge-requests/{n}/merge`. In the answer, `merged_oid` is the commit
+that the target branch is at after the merge.
 
 ## Updating the branch
 

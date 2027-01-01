@@ -76,6 +76,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The documentation explains how to monitor Slath: health checks, metrics, logs, and the audit log.
 - The documentation lists all settings with their defaults on one page.
 - Administrators can show links under every page, such as an imprint or a privacy policy, with `ui.footer_links`.
+- The API says which commit a merge request landed as (`merged_oid`), also in the answer to a merge.
 
 ### Changed
 

@@ -87,6 +87,8 @@ pub struct MergeRequest {
     pub milestone_id: Option<uuid::Uuid>,
     pub delete_source_on_merge: bool,
     pub merged_at: Option<time::OffsetDateTime>,
+    /// Where the target was after it landed.
+    pub merged_oid: Option<String>,
     pub closed_at: Option<time::OffsetDateTime>,
     pub created_at: time::OffsetDateTime,
     pub updated_at: time::OffsetDateTime,
@@ -145,6 +147,7 @@ macro_rules! to_mr {
             milestone_id: $r.milestone_id,
             delete_source_on_merge: $r.delete_source_on_merge,
             merged_at: $r.merged_at,
+            merged_oid: $r.merged_oid,
             closed_at: $r.closed_at,
             created_at: $r.created_at,
             updated_at: $r.updated_at,
@@ -233,7 +236,7 @@ pub async fn get(
     let r = sqlx::query!(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
-                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.merged_oid, m.closed_at, m.source_findings,
                   m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
@@ -258,7 +261,7 @@ pub async fn get_by_id(
     let r = sqlx::query!(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
-                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.merged_oid, m.closed_at, m.source_findings,
                   m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
@@ -325,7 +328,7 @@ pub async fn list(
     let rows = sqlx::query!(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
-                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.merged_oid, m.closed_at, m.source_findings,
                   m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
@@ -1427,7 +1430,7 @@ pub async fn recently_merged(
     let rows = sqlx::query!(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
-                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.merged_oid, m.closed_at, m.source_findings,
                   m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id

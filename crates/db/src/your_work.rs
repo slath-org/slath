@@ -59,7 +59,7 @@ pub async fn mrs(
     let rows = sqlx::query!(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
-                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.merged_oid, m.closed_at, m.source_findings,
                   m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
