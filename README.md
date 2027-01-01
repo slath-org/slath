@@ -88,8 +88,9 @@ Website and documentation: <https://slath.org>
   themes; it works with mouse, touch, and keyboard, and loads no fonts or
   scripts from other sites. Every installation serves its own documentation.
 
-Not yet: wikis, a package registry, and importing issues and merge requests
-from other forges. See the [roadmap](https://slath.org) for what comes next.
+Not yet: wikis, CI jobs on Windows, and moving issues and merge requests from
+other forges to Slath. See the [roadmap](https://slath.org) for what comes
+next.
 
 ## Installing
 
