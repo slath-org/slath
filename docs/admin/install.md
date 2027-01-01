@@ -50,11 +50,12 @@ permissions](#users-and-permissions).
 3. Start everything:
 
    ```sh
-   docker compose up -d
+   docker compose up -d --wait
    ```
 
    On the first start, the `init` service creates the master key in the data
-   volume, and `slath` sets up the database.
+   volume, and `slath` sets up the database. This takes a few seconds, and
+   thanks to `--wait`, the command only ends when Slath is ready.
 
 4. Create the first administrator. Please use your own name, because names such
    as `admin` and `root` are reserved. Slath generates a random password and
@@ -86,10 +87,22 @@ permissions](#users-and-permissions).
    docker compose cp slath:/var/lib/slath/master.key ./master.key
    ```
 
+7. If you want to change a setting, for example to [switch on
+   CI](../ci/server.md), put it into a `compose.override.yml`, as described
+   under [With Docker Compose](configuration.md#with-docker-compose).
+
 If you want to update Slath later, set `SLATH_VERSION` in `.env` to the new
 release or download its `compose.yml`, and run `docker compose up -d`. Before
 each update, Slath makes a backup in the `backups` volume, where it keeps the
 two newest ones. [Upgrading](upgrading.md) explains the details.
+
+If you only wanted to try Slath, you can remove it again together with
+everything that’s stored in it. This deletes all repositories, accounts, and
+backups, and you can’t undo it:
+
+```sh
+docker compose down -v
+```
 
 ### TLS
 
@@ -168,6 +181,17 @@ docker network inspect slath_default \
     --format '{{(index .IPAM.Config 0).Gateway}}'
 ```
 
+With rootless Podman, your web server doesn’t have the address of the gateway,
+but the one of Slath’s own container. Because this one can change, trust the
+whole network of the containers in your `compose.override.yml` instead:
+
+```yaml
+services:
+  slath:
+    environment:
+      SLATH__SERVER__TRUSTED_PROXIES: '["172.29.79.0/24"]'
+```
+
 To check that it works, sign in and look at **Settings → Sessions**, or at the
 audit log in the administration. You should see your own address there. If you
 see the one of the gateway, Slath takes all visitors for the same person, so
@@ -223,9 +247,10 @@ shows.
 
 The image reads `/etc/slath/slath.toml`, which comes from
 `deploy/docker/slath.toml`. You can override each key with an environment
-variable `SLATH__<SECTION>__<KEY>`, or mount your own file in the same place.
-To check the result, run `docker compose exec slath slath config check`. You’ll
-find all keys and their defaults in [Configuration](configuration.md).
+variable `SLATH__<SECTION>__<KEY>` in your
+[`compose.override.yml`](configuration.md#with-docker-compose), or mount your
+own file in the same place. You’ll find all keys and their defaults in
+[Configuration](configuration.md).
 
 ## Podman
 
@@ -244,7 +269,7 @@ systemctl --user enable podman-restart.service  # start the containers at boot
 Then go to the folder with the four files and start the containers:
 
 ```sh
-podman compose up -d
+podman compose up -d --wait
 podman compose ps            # (healthy) next to each service
 ```
 

@@ -20,8 +20,8 @@ Add this to the server’s `slath.toml` and restart the server:
 enabled = true
 ```
 
-If you use Docker Compose, create a file `compose.override.yml` next to
-`compose.yml` instead:
+If you use Docker Compose, put it into your
+[`compose.override.yml`](../admin/configuration.md#with-docker-compose) instead:
 
 ```yaml
 services:

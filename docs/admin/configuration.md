@@ -39,6 +39,29 @@ After a change, check the result, and then restart Slath:
 slath config check
 ```
 
+### With Docker Compose
+
+Put your settings into a file `compose.override.yml` next to `compose.yml`.
+Compose reads both, so you can replace `compose.yml` in an update and keep your
+settings:
+
+```yaml
+services:
+  slath:
+    environment:
+      SLATH__CI__ENABLED: "true"
+      SLATH__BACKUP__SCHEDULE: "03:15"
+```
+
+Then check the result and start Slath again with it:
+
+```sh
+docker compose run --rm slath config check
+docker compose up -d --wait
+```
+
+### Mistakes and units
+
 If you’ve misspelled a setting, Slath doesn’t ignore it. The check tells you
 its name, and the server refuses to start. If you want to use a different file,
 name it with `--config`.

@@ -13,6 +13,14 @@ You can create a backup while the server is running:
 slath backup create --output /var/backups/slath/2026-11-01
 ```
 
+With Docker Compose, write it into the `backups` volume and copy it from there:
+
+```sh
+docker compose exec slath \
+    slath backup create --output /var/lib/slath/backups/2026-11-01
+docker compose cp slath:/var/lib/slath/backups/2026-11-01 .
+```
+
 The command needs a folder that’s empty or doesn’t exist yet. Only the Slath
 user can read it afterwards. This is what you’ll find in it:
 
@@ -84,6 +92,9 @@ Slath can create a backup every day by itself:
 schedule = "03:15"   # daily, in UTC
 keep = 7             # newest scheduled backups to keep
 ```
+
+With Docker Compose, this is `SLATH__BACKUP__SCHEDULE: "03:15"` in your
+[`compose.override.yml`](configuration.md#with-docker-compose).
 
 While it keeps working, the server writes backups with the name
 `scheduled-<time>` to `<data_dir>/backups`, which is the `backups` volume in

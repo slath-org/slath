@@ -5,7 +5,7 @@
 # docs/admin/install.md.
 #
 #   cp .env.example .env    # set SLATH_DB_PASSWORD and SLATH_PUBLIC_URL
-#   docker compose up -d
+#   docker compose up -d --wait
 #   docker compose run --rm slath admin create-user --admin --username ada --email ada@example.org
 #
 # Updating: set SLATH_VERSION in .env (or use a newer compose.yml) and run
