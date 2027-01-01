@@ -32,7 +32,7 @@ Two more kinds of components come with a release:
 | @codemirror/lang-markdown | 6.5.3 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
 | @codemirror/language | 6.13.1 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
 | @codemirror/state | 6.7.6 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
-| @codemirror/view | 6.44.3 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
+| @codemirror/view | 6.44.5 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
 | @lezer/highlight | 1.2.5 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018 by Marijn Haverbeke and others | `source.js` | https://lezer.codemirror.net |
 
 `scripts/fonts.py` downloads the pinned release archives and checks their
@@ -55,7 +55,7 @@ are under the MIT license ([text](LICENSES/MIT.txt)).
 | @codemirror/lang-markdown | 6.5.3 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @codemirror/language | 6.13.1 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @codemirror/state | 6.7.6 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
-| @codemirror/view | 6.44.3 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
+| @codemirror/view | 6.44.5 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @lezer/common | 1.5.7 | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @lezer/highlight | 1.2.5 | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @lezer/markdown | 1.8.3 | MIT | Copyright (C) 2020 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
