@@ -36,7 +36,8 @@ These are the codes and what they check:
 | `check.other` | Anything else that `slath config check` looks at |
 | `keys.missing` | The keys that your stored secrets were encrypted with are the configured ones. If this fails after a restore, the wrong master key is in place (see [Backup and restore](backup.md#restore)) |
 | `disk.low` | There’s enough free space on the file system of the data directory. You get a warning below 15%, and the check fails below 5% or 1 GiB |
-| `backup.none`, `backup.stale` | There’s a backup in the backup directory, and it’s at most a week old |
+| `backup.none`, `backup.stale` | There’s a backup in the backup directory, and it’s at most a week old, or two days if you’ve scheduled backups |
+| `backup.failed` | The last scheduled backup has worked. Otherwise, the check fails and tells you why |
 | `repo.health` | The last maintenance run of every repository has worked, and none has more than 50 packs or 10,000 loose objects left. Otherwise, you get a warning that names up to 10 of them (see [Maintenance](repositories.md#maintenance)) |
 | `tzdb.stale` | The time zone database that’s built into Slath isn’t older than the one of your system. If it is, the rules of some zone have changed, and you get a warning. Slath never uses the system’s database, so you should update Slath. `slath serve` logs the same warning when it starts |
 | `schema.state` | The database schema matches this version. If it’s older, a restart updates it |

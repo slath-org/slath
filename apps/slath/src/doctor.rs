@@ -107,7 +107,7 @@ fn backup_finding(
     scheduled: bool,
 ) -> Finding {
     let fix = if scheduled {
-        "check the server log and the admin Upgrades page for failed scheduled backups"
+        "look at the page Health in the administration, or the server log, for why the last scheduled backup failed"
     } else {
         "set [backup] schedule, or run `slath backup create` regularly and copy backups off the host"
     };

@@ -139,7 +139,8 @@ pub enum DbError {
     Invalid(&'static str),
     #[error(
         "database schema is version {found}, this binary needs {required}; \
-         run `slath migrate` (or `slath upgrade`) first"
+         if the server is just starting, wait until it's ready, \
+         otherwise run `slath migrate` (or `slath upgrade`) first"
     )]
     SchemaBehind { found: i32, required: i32 },
     #[error(

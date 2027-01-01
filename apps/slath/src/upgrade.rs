@@ -673,7 +673,7 @@ async fn upgrade(config_path: &Path, cfg: &Loaded, opts: &Opts) -> Result<ExitCo
         &pool,
         &opts.accept_actions,
         opts.backup_dir.as_deref(),
-        backup && !opts.check,
+        backup,
     )
     .await?;
     let socket = cfg.storage.run_dir.join("slath.sock");
