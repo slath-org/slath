@@ -8,6 +8,7 @@ mod common;
 
 use slath_core::authz::{Action, Role, Subject, Visibility};
 use slath_service::repos::NewRepoInput;
+use slath_service::search::Items;
 use sqlx::PgPool;
 
 async fn repo(svc: &slath_service::Services, owner: &Subject, name: &str, vis: Visibility) {
@@ -66,16 +67,29 @@ async fn conf_rbac_01_search_filters_in_sql(pool: PgPool) {
         .unwrap();
 
     for who in [&bob, &Subject::Anonymous] {
-        let page = svc.search_issues(who, "zebra", None, 0, 10).await.unwrap();
+        let page = svc
+            .search_items(who, Items::Issues, "zebra", None, 0, 10)
+            .await
+            .unwrap();
         assert_eq!(page.len(), 10, "pages stay full");
         assert!(page.iter().all(|h| h.repo == "alice/open"));
-        let next = svc.search_issues(who, "zebra", None, 10, 10).await.unwrap();
+        let next = svc
+            .search_items(who, Items::Issues, "zebra", None, 10, 10)
+            .await
+            .unwrap();
         assert_eq!(next.len(), 5);
         assert!(next.iter().all(|h| h.repo == "alice/open"));
         assert!(
-            svc.search_issues(who, "zebra", Some(("alice", "hidden")), 0, 10)
-                .await
-                .is_err(),
+            svc.search_items(
+                who,
+                Items::Issues,
+                "zebra",
+                Some(("alice", "hidden")),
+                0,
+                10
+            )
+            .await
+            .is_err(),
             "scoping to an invisible repository is 'not found'"
         );
         let repos = svc.search_repos(who, "project", 0, 10).await.unwrap();
@@ -86,7 +100,7 @@ async fn conf_rbac_01_search_filters_in_sql(pool: PgPool) {
     }
     // A reader of the private repository finds it, ranked first.
     let page = svc
-        .search_issues(&carol, "zebra", None, 0, 10)
+        .search_items(&carol, Items::Issues, "zebra", None, 0, 10)
         .await
         .unwrap();
     assert_eq!(page.len(), 10);
@@ -120,26 +134,40 @@ async fn comments_match_but_hidden_ones_dont(pool: PgPool) {
         .await
         .unwrap();
     let hits = svc
-        .search_issues(&Subject::Anonymous, "quokka", None, 0, 10)
+        .search_items(&Subject::Anonymous, Items::Issues, "quokka", None, 0, 10)
         .await
         .unwrap();
     assert_eq!(hits.iter().map(|h| h.number).collect::<Vec<_>>(), [1]);
     // Phrases and exclusions (websearch syntax).
     assert_eq!(
-        svc.search_issues(&Subject::Anonymous, "\"quokka appears\"", None, 0, 10)
-            .await
-            .unwrap()
-            .len(),
+        svc.search_items(
+            &Subject::Anonymous,
+            Items::Issues,
+            "\"quokka appears\"",
+            None,
+            0,
+            10
+        )
+        .await
+        .unwrap()
+        .len(),
         1
     );
     assert!(
-        svc.search_issues(&Subject::Anonymous, "quokka -appears", None, 0, 10)
-            .await
-            .unwrap()
-            .is_empty()
+        svc.search_items(
+            &Subject::Anonymous,
+            Items::Issues,
+            "quokka -appears",
+            None,
+            0,
+            10
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
     assert!(
-        svc.search_issues(&Subject::Anonymous, "   ", None, 0, 10)
+        svc.search_items(&Subject::Anonymous, Items::Issues, "   ", None, 0, 10)
             .await
             .unwrap()
             .is_empty()

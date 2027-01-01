@@ -169,9 +169,21 @@ fn conf_auth_08_what_a_hidden_account_wrote_is_found_nowhere() {
     }
     assert_eq!(anyone.get(&w.file).status, 200);
     assert!(w.refs().contains("refs/merge-requests/3/"));
+    // What others say about her merge request doesn't lead to it, either.
+    let comment = json!({"body": "Is this a quokka?"});
+    w.done(&w.alice, "POST", "/merge-requests/3/comments", comment);
+    let found = |word: &str| {
+        let path = format!("/api/search/merge-requests?q={word}");
+        let items = w.done(&w.alice, "GET", &path, Value::Null)["items"].clone();
+        items.as_array().unwrap().len()
+    };
+    assert_eq!((found(MARK), found("quokka")), (1, 1));
 
     let r = w.act("eve", "suspend-and-hide");
     assert_eq!(r.status, 303, "{}", r.body);
+    for word in [MARK, "quokka", "administrator"] {
+        assert_eq!(found(word), 0, "{word}");
+    }
     let list = w.web("rosa").get(r.header("location").unwrap()).body;
     assert!(list.contains("what it wrote is hidden"), "{list}");
     let mut alice = w.web("alice");

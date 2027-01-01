@@ -79,6 +79,7 @@ export const MIGRATED = [
   "/alice/demo/milestones",
   "/-/search?q=demo",
   "/-/search?q=demo&type=repos",
+  "/-/search?q=fixture&type=merge-requests&repo=alice/demo",
   "/-/search?q=nothing-matches-this",
   "/alice/demo/merge-requests",
   "/alice/demo/merge-requests?state=all&sort=updated",

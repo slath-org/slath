@@ -8,8 +8,8 @@
   <div class="page-head-row">
     <h1>Merge requests</h1>
     {%- let in_queues = self.in_queues() %}
-    {%- if can_create || in_queues.is_some() || in_triage > 0 %}
     <div class="page-head-actions">
+      <a class="button" href="/-/search?type=merge-requests&amp;repo={{ header.namespace|urlencode }}/{{ header.name|urlencode }}">{% call m::icon(ctx, "search") %}{% endcall %}Search<span class="visually-hidden"> merge requests</span></a>
       {%- if in_triage > 0 %}
       <a class="button" href="?state=open&amp;view=triage"{% if view == View::Triage %} aria-current="page"{% endif %}>{% call m::icon(ctx, "inbox") %}{% endcall %}Triage <span class="count">{{ in_triage }}<span class="visually-hidden"> waiting</span></span></a>
       {%- endif %}
@@ -20,7 +20,6 @@
       <a class="button button-primary" href="{{ base }}/compare">New merge request</a>
       {%- endif %}
     </div>
-    {%- endif %}
   </div>
 </header>
 <div class="stack" id="list-view">

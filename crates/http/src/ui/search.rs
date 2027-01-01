@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Search: the `/-/search` page and `/api/v1/search/{issues,repos}`.
+//! Search: the `/-/search` page and
+//! `/api/v1/search/{issues,merge-requests,repos}`.
 
 use askama::Template;
 use axum::Router;
 use axum::extract::{OriginalUri, Query, State};
+use axum::http::Uri;
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
+use slath_core::authz::Subject;
+use slath_service::search::Items;
 use utoipa::{IntoParams, ToSchema};
 
 use super::{PageCtx, Time, render};
@@ -19,12 +23,15 @@ use crate::routes::{Access, RouteExt};
 
 const PER_PAGE: i64 = 30;
 
-struct IssueRow {
+/// An issue or a merge request.
+struct ItemRow {
     href: String,
-    repo: String,
-    number: i32,
+    /// `owner/repo#1`, or `owner/repo!1` for a merge request.
+    name: String,
     title: String,
-    open: bool,
+    /// `open`, `closed`, or `merged`.
+    state: String,
+    icon: &'static str,
     updated: Time,
 }
 
@@ -39,11 +46,11 @@ struct RepoRow {
 struct SearchPage {
     ctx: PageCtx,
     q: String,
-    /// `issues` or `repos`.
+    /// `issues`, `merge-requests`, or `repos`.
     kind: String,
     /// `owner/repo` when searching one repository.
     repo: String,
-    issues: Vec<IssueRow>,
+    items: Vec<ItemRow>,
     repos: Vec<RepoRow>,
     next: Option<String>,
     searched: bool,
@@ -72,7 +79,7 @@ fn enc(v: &str) -> String {
     out
 }
 
-/// `GET /-/search?q=&type=issues|repos&repo=owner/name`.
+/// `GET /-/search?q=&type=issues|merge-requests|repos&repo=owner/name`.
 async fn search_page(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -80,28 +87,41 @@ async fn search_page(
     Query(q): Query<SearchQuery>,
 ) -> Result<Response, AppError> {
     let subject = session.subject();
-    let kind = if q.kind == "repos" { "repos" } else { "issues" };
+    let (kind, what) = match q.kind.as_str() {
+        "repos" => ("repos", None),
+        "merge-requests" => ("merge-requests", Some(Items::MergeRequests)),
+        _ => ("issues", Some(Items::Issues)),
+    };
     let page_no = q.page.unwrap_or(1).max(1);
     let offset = (page_no - 1) * PER_PAGE;
-    let scope = q.repo.split_once('/').filter(|_| kind == "issues");
-    let mut issues = Vec::new();
+    let scope = q.repo.split_once('/').filter(|_| what.is_some());
+    let mut items = Vec::new();
     let mut repos = Vec::new();
     let more;
-    if kind == "issues" {
+    if let Some(what) = what {
         let hits = state
             .services
-            .search_issues(&subject, &q.q, scope, offset, PER_PAGE + 1)
+            .search_items(&subject, what, &q.q, scope, offset, PER_PAGE + 1)
             .await?;
         more = hits.len() as i64 > PER_PAGE;
-        issues = hits
+        items = hits
             .into_iter()
             .take(PER_PAGE as usize)
-            .map(|h| IssueRow {
-                href: format!("/{}/issues/{}", h.repo, h.number),
-                repo: h.repo,
-                number: h.number,
+            .map(|h| ItemRow {
+                href: format!("/{}/{kind}/{}", h.repo, h.number),
+                name: match what {
+                    Items::Issues => format!("{}#{}", h.repo, h.number),
+                    Items::MergeRequests => format!("{}!{}", h.repo, h.number),
+                },
                 title: h.title,
-                open: h.state == "open",
+                icon: match (what, h.state.as_str()) {
+                    (Items::Issues, "open") => "circle-dot",
+                    (Items::Issues, _) => "circle-check",
+                    (_, "open") => "git-pull-request",
+                    (_, "merged") => "git-merge",
+                    _ => "git-pull-request-closed",
+                },
+                state: h.state,
                 updated: h.updated_at.into(),
             })
             .collect();
@@ -139,15 +159,15 @@ async fn search_page(
         } else {
             String::new()
         },
-        issues,
+        items,
         repos,
         next,
     }))
 }
 
-/// A matching issue.
+/// A matching issue or merge request.
 #[derive(Serialize, ToSchema)]
-pub struct IssueHitJson {
+pub struct ItemHitJson {
     /// Always `true`: this object's text is user-generated.
     pub untrusted_content: bool,
     /// Who wrote it.
@@ -156,6 +176,7 @@ pub struct IssueHitJson {
     pub repository: String,
     pub number: i32,
     pub title: String,
+    /// `open` or `closed`, and `merged` for merge requests.
     pub state: String,
     pub updated_at: String,
 }
@@ -175,8 +196,8 @@ pub struct RepoHitJson {
 }
 
 #[derive(Serialize, ToSchema)]
-pub struct IssueHitPage {
-    pub items: Vec<IssueHitJson>,
+pub struct ItemHitPage {
+    pub items: Vec<ItemHitJson>,
     pub next_cursor: Option<String>,
 }
 
@@ -188,7 +209,7 @@ pub struct RepoHitPage {
 
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-pub struct IssueSearchQuery {
+pub struct ItemSearchQuery {
     /// Search terms: words, `"phrases"`, `-excluded`, `or`.
     #[serde(default)]
     pub q: String,
@@ -205,27 +226,52 @@ pub struct RepoSearchQuery {
 }
 
 /// Issues (titles, descriptions, and comments) you can read, best match first.
-#[utoipa::path(get, path = "/api/v1/search/issues", tag = "issues", security((), ("token" = ["repo:read"])), params(IssueSearchQuery, PageParams),
-    responses((status = 200, body = IssueHitPage), (status = 401, body = crate::api::Problem), (status = 404, body = crate::api::Problem)))]
+#[utoipa::path(get, path = "/api/v1/search/issues", tag = "issues", security((), ("token" = ["repo:read"])), params(ItemSearchQuery, PageParams),
+    responses((status = 200, body = ItemHitPage), (status = 401, body = crate::api::Problem), (status = 404, body = crate::api::Problem)))]
 pub async fn api_issues(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
     OriginalUri(uri): OriginalUri,
-    Query(q): Query<IssueSearchQuery>,
+    Query(q): Query<ItemSearchQuery>,
     Query(p): Query<PageParams>,
 ) -> Result<Response, AppError> {
-    let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
+    items_page(&state, &s, Items::Issues, &uri, &q, &p).await
+}
+
+/// Merge requests (titles, descriptions, and comments, but not those on
+/// lines) you can read, best match first.
+#[utoipa::path(get, path = "/api/v1/search/merge-requests", tag = "merge requests", security((), ("token" = ["repo:read"])), params(ItemSearchQuery, PageParams),
+    responses((status = 200, body = ItemHitPage), (status = 401, body = crate::api::Problem), (status = 404, body = crate::api::Problem)))]
+pub async fn api_merge_requests(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    OriginalUri(uri): OriginalUri,
+    Query(q): Query<ItemSearchQuery>,
+    Query(p): Query<PageParams>,
+) -> Result<Response, AppError> {
+    items_page(&state, &s, Items::MergeRequests, &uri, &q, &p).await
+}
+
+async fn items_page(
+    state: &AppState,
+    s: &Subject,
+    what: Items,
+    uri: &Uri,
+    q: &ItemSearchQuery,
+    p: &PageParams,
+) -> Result<Response, AppError> {
+    let (offset, limit) = (p.offset(state)?, p.limit(state.config.limits.api_page_max));
     let scope = match q.repo.as_deref() {
         Some(r) => Some(r.split_once('/').ok_or_else(AppError::not_found)?),
         None => None,
     };
     let hits = state
         .services
-        .search_issues(&s, &q.q, scope, offset as i64, limit as i64 + 1)
+        .search_items(s, what, &q.q, scope, offset as i64, limit as i64 + 1)
         .await?;
-    let items: Vec<IssueHitJson> = hits
+    let items: Vec<ItemHitJson> = hits
         .into_iter()
-        .map(|h| IssueHitJson {
+        .map(|h| ItemHitJson {
             untrusted_content: true,
             origin: h.origin.into(),
             repository: h.repo,
@@ -235,7 +281,7 @@ pub async fn api_issues(
             updated_at: Time::from(h.updated_at).iso,
         })
         .collect();
-    Ok(page(&state, &uri, items, offset, limit))
+    Ok(page(state, uri, items, offset, limit))
 }
 
 /// Repositories you can see whose name or description contains the query.
@@ -276,5 +322,10 @@ pub fn api_router() -> Router<AppState> {
     use axum::routing::get;
     Router::new()
         .route_as("/api/v1/search/issues", Access::PublicRead, get(api_issues))
+        .route_as(
+            "/api/v1/search/merge-requests",
+            Access::PublicRead,
+            get(api_merge_requests),
+        )
         .route_as("/api/v1/search/repos", Access::PublicRead, get(api_repos))
 }

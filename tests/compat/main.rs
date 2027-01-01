@@ -97,6 +97,7 @@ mod merge_queue;
 mod merge_requests;
 mod mergeability;
 mod mr_groups;
+mod mr_search;
 mod oidc_providers;
 mod one_maintainer;
 mod outside;

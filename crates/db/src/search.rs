@@ -31,12 +31,13 @@ impl Viewer {
     }
 }
 
+/// An issue or a merge request.
 #[derive(Debug, Clone)]
-pub struct IssueHit {
+pub struct ItemHit {
     pub repo: String,
     pub number: i32,
     pub title: String,
-    /// The issue's origin label.
+    /// Its origin label.
     pub origin: slath_core::origin::Origin,
     pub state: String,
     pub updated_at: OffsetDateTime,
@@ -52,7 +53,7 @@ pub async fn issues(
     repo: Option<RepoId>,
     offset: i64,
     limit: i64,
-) -> Result<Vec<IssueHit>, DbError> {
+) -> Result<Vec<ItemHit>, DbError> {
     let (user, admin, only) = viewer.parts();
     let rows = sqlx::query!(
         r#"WITH q AS (SELECT websearch_to_tsquery('simple', $1) AS query),
@@ -91,7 +92,68 @@ pub async fn issues(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|r| IssueHit {
+        .map(|r| ItemHit {
+            repo: r.repo,
+            number: r.number,
+            title: r.title,
+            origin: crate::origin(&r.origin),
+            state: r.state,
+            updated_at: r.updated_at,
+        })
+        .collect())
+}
+
+/// Merge requests, like [`issues`]. Comments on lines aren't searched. As in
+/// the lists, hidden ones are left out, and those that wait for a member's
+/// first look are only for their author.
+pub async fn merge_requests(
+    exec: impl PgExecutor<'_>,
+    viewer: &Viewer,
+    q: &str,
+    repo: Option<RepoId>,
+    offset: i64,
+    limit: i64,
+) -> Result<Vec<ItemHit>, DbError> {
+    let (user, admin, only) = viewer.parts();
+    let rows = sqlx::query!(
+        r#"WITH q AS (SELECT websearch_to_tsquery('simple', $1) AS query),
+           visible AS (
+               SELECT r.id FROM repositories r
+                WHERE r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND r.merge_requests_enabled
+                  AND ($6::uuid IS NULL OR r.id = $6)
+                  AND (r.visibility = 'public' OR $3
+                       OR ((slath_can_read(r.id, $2::uuid)
+                            OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL))
+                           AND ($4::uuid[] IS NULL OR r.id = ANY($4))))
+           ),
+           hits AS (
+               SELECT m.id, ts_rank(m.search, q.query) AS rank FROM merge_requests m, q
+                WHERE m.repo_id IN (SELECT id FROM visible) AND m.search @@ q.query
+               UNION ALL
+               SELECT c.subject_id, ts_rank(c.search, q.query) * 0.5 FROM comments c, q
+                WHERE c.repo_id IN (SELECT id FROM visible) AND c.subject_kind = 'merge_request'
+                  AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND c.search @@ q.query
+           ),
+           best AS (SELECT id, max(rank) AS rank FROM hits GROUP BY id)
+           SELECT n.name::text || '/' || r.name::text AS "repo!", m.number, m.title, m.origin, m.state, m.updated_at
+             FROM best b JOIN merge_requests m ON m.id = b.id AND NOT m.hidden
+              AND (m.attention <> 'triage' OR m.author_id = $2)
+             JOIN repositories r ON r.id = m.repo_id JOIN namespaces n ON n.id = r.namespace_id
+            ORDER BY b.rank DESC, m.updated_at DESC, m.id
+           OFFSET $7 LIMIT $5"#,
+        q,
+        user,
+        admin,
+        only.as_deref(),
+        limit,
+        repo.map(|r| *r.as_uuid()),
+        offset,
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| ItemHit {
             repo: r.repo,
             number: r.number,
             title: r.title,

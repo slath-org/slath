@@ -86,17 +86,27 @@ bookmark or send it to somebody.
 
 To look for words, choose **Search** at the top of the list. It looks through
 titles, descriptions, and comments. The Search page (`/-/search`) does the same
-for all repositories at once and also finds repositories by a part of their name
+for all repositories at once. It also finds merge requests in the same way,
+except for comments on lines of code, and repositories by a part of their name
 or description. In your search,
 
-- several words find the issues that contain all of them,
+- several words find the issues that contain all of them, either in the title
+  and description or in the same comment,
 - `"exact phrases"` in quotes find these words next to each other,
 - `-word` leaves out what contains the word, and
 - `or` between two words finds either of them.
 
-Slath compares whole words: a search for `test` doesn’t find “tests”. Merge
-requests aren’t part of the search yet; use the filters of their list. You only
-ever find what you can read, and Slath doesn’t tell you when there’s more.
+Slath compares whole words: a search for `test` doesn’t find “tests”. You only
+ever find what you can read, and Slath doesn’t tell you when there’s more. As in
+the list, a merge request that waits for a member’s first look is only found by
+its author.
+
+## Turning issues off
+
+If you keep your issues somewhere else, you can turn them off under **Settings
+→ General → Issues**. The repository then has no page for issues, and nobody
+can open or find one. Those it has are kept, and they’re back when you turn
+issues on again.
 
 ## For programs
 

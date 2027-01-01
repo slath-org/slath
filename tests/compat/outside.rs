@@ -90,7 +90,16 @@ impl Outside {
 
     /// The numbers in a list, as somebody sees it.
     fn listed(&self, who: Option<&str>, query: &str) -> Vec<i64> {
-        let path = format!("/api/v1/repos/alice/demo/merge-requests{query}");
+        self.numbers(who, &format!("/repos/alice/demo/merge-requests{query}"))
+    }
+
+    /// The numbers that somebody finds with a search.
+    fn found(&self, who: Option<&str>, word: &str) -> Vec<i64> {
+        self.numbers(who, &format!("/search/merge-requests?q={word}"))
+    }
+
+    fn numbers(&self, who: Option<&str>, path: &str) -> Vec<i64> {
+        let path = format!("/api/v1{path}");
         let r = self.w.s.client().api("GET", &path, who, None);
         assert_eq!(r.status, 200, "{}", r.body);
         let items = r.json()["items"].clone();
@@ -150,8 +159,10 @@ fn conf_review_22_nobody_is_bothered_until_a_member_accepts() {
     // Members ask for it, its author always sees it, and nobody else does.
     for who in [Some(alice.as_str()), Some(bob), Some(carol), None] {
         assert_eq!(o.listed(who, ""), [0_i64; 0]);
+        assert_eq!(o.found(who, "topic"), [0_i64; 0]);
     }
     assert_eq!(o.listed(Some(dave), ""), [n]);
+    assert_eq!(o.found(Some(dave), "topic"), [n]);
     assert_eq!(o.listed(Some(bob), "?attention=triage"), [n]);
     assert_eq!(o.listed(Some(carol), "?attention=triage"), [0_i64; 0]);
     assert_eq!(o.listed(None, "?attention=triage"), [0_i64; 0]);
@@ -183,6 +194,7 @@ fn conf_review_22_nobody_is_bothered_until_a_member_accepts() {
     assert_eq!(o.heard(), after);
     assert_eq!(o.w.s.db.query_one(mentioned), "1");
     assert_eq!(o.listed(None, ""), [n]);
+    assert_eq!(o.found(None, "topic"), [n]);
     // CI starts, but accepting isn't approving what it would run.
     assert_eq!(o.runs(), 1);
     let run = o.w.api(alice, "GET", "/runs/1", None).json();

@@ -228,7 +228,7 @@ These tools read something:
 | `search_code` | Lines of the files at a branch, tag, or commit, by text or regular expression, with their numbers ([searching in files](code.md#searching-in-files)); cheaper than reading whole files to find a place |
 | `get_commit_diff` | A commit’s diff as plain text |
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
-| `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |
+| `list_merge_requests`, `get_merge_request`, `get_merge_request_diff`, `search_merge_requests` | Merge requests and their current diff |
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
 | `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, why CI jobs failed, what changes in CI, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agent-api.md#waiting-for-a-change) |
 | `get_mergeability`, `get_ledger` | What blocks a merge, and how review state came about |

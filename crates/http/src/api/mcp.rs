@@ -51,6 +51,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("get_issue", "get_issue"),
     ("list_issue_comments", "list_comments"),
     ("search_issues", "api_issues"),
+    ("search_merge_requests", "api_merge_requests"),
     ("list_merge_requests", "list_mrs"),
     ("get_merge_request", "get_mr"),
     ("get_merge_request_diff", "get_mr_diff"),

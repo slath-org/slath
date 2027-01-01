@@ -1,16 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Search over issues (with their comments) and repositories.
+//! Search over issues and merge requests (with their comments) and over
+//! repositories.
 //!
 //! What the subject may read is part of the database query, before ranking
 //! and paging, so a private match is never counted, ranked, or returned,
 //! and pages stay full.
 
 use slath_core::authz::{Action, Credential, Scope, Subject, UserState};
-use slath_db::search::{IssueHit, RepoHit, Viewer};
+use slath_db::search::{ItemHit, RepoHit, Viewer};
 
 use crate::Services;
 use crate::error::Result;
+
+/// What to search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Items {
+    Issues,
+    MergeRequests,
+}
 
 /// Longest query in characters.
 const MAX_QUERY: usize = 200;
@@ -80,16 +88,17 @@ fn plain_quotes(q: &str) -> String {
 }
 
 impl Services {
-    /// Issues matching `q` that the subject can read, best first. With
-    /// `repo`, only that repository (which must be readable).
-    pub async fn search_issues(
+    /// Issues or merge requests matching `q` that the subject can read, best
+    /// first. With `repo`, only that repository (which must be readable).
+    pub async fn search_items(
         &self,
         subject: &Subject,
+        what: Items,
         q: &str,
         repo: Option<(&str, &str)>,
         offset: i64,
         limit: i64,
-    ) -> Result<Vec<IssueHit>> {
+    ) -> Result<Vec<ItemHit>> {
         let q = plain_quotes(&clean(q));
         let repo_id = match repo {
             Some((ns, name)) => Some(
@@ -104,15 +113,16 @@ impl Services {
         if q.is_empty() {
             return Ok(Vec::new());
         }
-        Ok(slath_db::search::issues(
-            &self.pool,
-            &viewer(subject),
-            &q,
-            repo_id,
-            offset.max(0),
-            limit.clamp(1, 201),
-        )
-        .await?)
+        let (by, pool) = (viewer(subject), &self.pool);
+        let (offset, limit) = (offset.max(0), limit.clamp(1, 201));
+        Ok(match what {
+            Items::Issues => {
+                slath_db::search::issues(pool, &by, &q, repo_id, offset, limit).await?
+            }
+            Items::MergeRequests => {
+                slath_db::search::merge_requests(pool, &by, &q, repo_id, offset, limit).await?
+            }
+        })
     }
 
     /// Repositories whose name or description contains `q`.

@@ -249,6 +249,11 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             "/api/v1/search/issues?q=crash&repo=alice%2Fproj".to_owned(),
         ),
         (
+            "search_merge_requests",
+            json!({"q": "topic", "repo": "alice/proj"}),
+            "/api/v1/search/merge-requests?q=topic&repo=alice%2Fproj".to_owned(),
+        ),
+        (
             "list_merge_requests",
             repo(json!({})),
             format!("{r}/merge-requests"),

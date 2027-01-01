@@ -20921,7 +20921,92 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IssueHitPage"
+                  "$ref": "#/components/schemas/ItemHitPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/search/merge-requests": {
+      "get": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Merge requests (titles, descriptions, and comments, but not those on\nlines) you can read, best match first.",
+        "operationId": "api_merge_requests",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search terms: words, `\"phrases\"`, `-excluded`, `or`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "description": "Limit to one repository (`owner/repo`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemHitPage"
                 }
               }
             }
@@ -26878,66 +26963,6 @@
           }
         }
       },
-      "IssueHitJson": {
-        "type": "object",
-        "description": "A matching issue.",
-        "required": [
-          "untrusted_content",
-          "origin",
-          "repository",
-          "number",
-          "title",
-          "state",
-          "updated_at"
-        ],
-        "properties": {
-          "number": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "origin": {
-            "$ref": "#/components/schemas/TextOrigin",
-            "description": "Who wrote it."
-          },
-          "repository": {
-            "type": "string",
-            "description": "`owner/repo`."
-          },
-          "state": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "untrusted_content": {
-            "type": "boolean",
-            "description": "Always `true`: this object's text is user-generated."
-          },
-          "updated_at": {
-            "type": "string"
-          }
-        }
-      },
-      "IssueHitPage": {
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/IssueHitJson"
-            }
-          },
-          "next_cursor": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
       "IssuePage": {
         "type": "object",
         "required": [
@@ -27002,6 +27027,67 @@
           "title": {
             "type": "string",
             "description": "What the title starts with."
+          }
+        }
+      },
+      "ItemHitJson": {
+        "type": "object",
+        "description": "A matching issue or merge request.",
+        "required": [
+          "untrusted_content",
+          "origin",
+          "repository",
+          "number",
+          "title",
+          "state",
+          "updated_at"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Who wrote it."
+          },
+          "repository": {
+            "type": "string",
+            "description": "`owner/repo`."
+          },
+          "state": {
+            "type": "string",
+            "description": "`open` or `closed`, and `merged` for merge requests."
+          },
+          "title": {
+            "type": "string"
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always `true`: this object's text is user-generated."
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemHitPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemHitJson"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -76,6 +76,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The documentation explains how to monitor Slath: health checks, metrics, logs, and the audit log.
 - The documentation lists all settings with their defaults on one page.
 - Administrators can show links under every page, such as an imprint or a privacy policy, with `ui.footer_links`.
+- Search finds merge requests by title, description, and comments: on the search page, through the API, and as the MCP tool `search_merge_requests`.
 - Administrators can turn off the issues of a repository under Settings → General, and turn them on again. The issues are kept.
 - Metrics say how many CI jobs wait for a runner and for how long the oldest one has waited.
 - The API says which commit a merge request landed as (`merged_oid`), also in the answer to a merge.

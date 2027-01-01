@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH q AS (SELECT websearch_to_tsquery('simple', $1) AS query),\n           visible AS (\n               SELECT r.id FROM repositories r\n                WHERE r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND r.merge_requests_enabled\n                  AND ($6::uuid IS NULL OR r.id = $6)\n                  AND (r.visibility = 'public' OR $3\n                       OR ((slath_can_read(r.id, $2::uuid)\n                            OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL))\n                           AND ($4::uuid[] IS NULL OR r.id = ANY($4))))\n           ),\n           hits AS (\n               SELECT m.id, ts_rank(m.search, q.query) AS rank FROM merge_requests m, q\n                WHERE m.repo_id IN (SELECT id FROM visible) AND m.search @@ q.query\n               UNION ALL\n               SELECT c.subject_id, ts_rank(c.search, q.query) * 0.5 FROM comments c, q\n                WHERE c.repo_id IN (SELECT id FROM visible) AND c.subject_kind = 'merge_request'\n                  AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND c.search @@ q.query\n           ),\n           best AS (SELECT id, max(rank) AS rank FROM hits GROUP BY id)\n           SELECT n.name::text || '/' || r.name::text AS \"repo!\", m.number, m.title, m.origin, m.state, m.updated_at\n             FROM best b JOIN merge_requests m ON m.id = b.id AND NOT m.hidden\n              AND (m.attention <> 'triage' OR m.author_id = $2)\n             JOIN repositories r ON r.id = m.repo_id JOIN namespaces n ON n.id = r.namespace_id\n            ORDER BY b.rank DESC, m.updated_at DESC, m.id\n           OFFSET $7 LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d642be28f591667e99d55715e12ac6957bf6d985e7ccc994094354465b6c3a69"
+}
