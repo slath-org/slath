@@ -33769,7 +33769,7 @@
             "items": {
               "type": "string"
             },
-            "description": "One or more of `push`, `merge_request`, `merge_request_comment`,\n`merge_request_review`, `fork`, `issue`, `issue_comment`, `status`,\n`repo`."
+            "description": "One or more of `push`, `merge_request`, `merge_request_comment`,\n`merge_request_review`, `merge_queue`, `fork`, `issue`,\n`issue_comment`, `status`, `work_order`, `repo`."
           },
           "payload": {
             "type": [

@@ -67,8 +67,8 @@ pub struct WebhookBody {
     #[serde(default)]
     pub url: Option<String>,
     /// One or more of `push`, `merge_request`, `merge_request_comment`,
-    /// `merge_request_review`, `fork`, `issue`, `issue_comment`, `status`,
-    /// `repo`.
+    /// `merge_request_review`, `merge_queue`, `fork`, `issue`,
+    /// `issue_comment`, `status`, `work_order`, `repo`.
     #[serde(default)]
     pub events: Option<Vec<String>>,
     /// Default for new webhooks: true.

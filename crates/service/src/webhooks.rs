@@ -173,6 +173,7 @@ const IDS_ONLY: &[&str] = &[
     "candidate.commit",
     "candidate.base",
     "candidate.ref",
+    "candidate.merge_requests",
     "issue.number",
     "issue.state",
     "issue.html_url",

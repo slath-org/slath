@@ -1391,6 +1391,7 @@ fn conf_review_18_other_ci_systems_are_asked_to_test_what_lands() {
     let candidate = &sent["candidate"];
     assert_eq!(candidate["base"], json!(main), "{sent}");
     assert_eq!(candidate["ref"], "refs/merge-requests/1/queued", "{sent}");
+    assert_eq!(candidate["merge_requests"], json!([1]), "{sent}");
     let commit = candidate["commit"].as_str().unwrap();
     git.ok(
         dir,
