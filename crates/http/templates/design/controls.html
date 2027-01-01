@@ -9,16 +9,16 @@
 <div class="page">
 <header class="page-head">
   <div class="page-head-row"><h1>Basic controls</h1></div>
-  <p class="page-head-intro">A link goes somewhere; a button does something. Tooltips name icon-only controls and show a value's full form; they work with a mouse, the keyboard, and touch, and never hold something only they say.</p>
+  <p class="page-head-intro">A link goes somewhere; a button does something. Tooltips name icon-only controls and show a value’s full form; they work with a mouse, the keyboard, and touch, and never hold something only they say.</p>
 </header>
 
 {%- call cat::entry("links", "Links and buttons", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A link goes to another page or a place on this one; a button changes data, opens a menu, or copies. A link's text names where it goes, never "here" or "more". A link to another site ends with the external-link icon.</dd>
+  <dt>Purpose</dt><dd>A link goes to another page or a place on this one; a button changes data, opens a menu, or copies. A link’s text names where it goes, never “here” or “more”. A link to another site ends with the external-link icon.</dd>
   <dt>Markup</dt><dd><code>&lt;a href&gt;</code> for links, <code>c::external(ctx, href, text)</code> for other sites; <code>&lt;button&gt;</code> for actions.</dd>
   <dt>Variants</dt><dd>Link; link to another site; button (see the buttons in the overview).</dd>
   <dt>Accessibility</dt><dd>A link never submits and a button never only navigates, so each behaves as its role says. Links to other sites say so to screen readers.</dd>
-  <dt>Not for</dt><dd>Actions that look like links (they're quiet buttons).</dd>
+  <dt>Not for</dt><dd>Actions that look like links (they’re quiet buttons).</dd>
 </dl>
 {%- call cat::example("A link inside the page, and one to another site.") %}
 <p>See <a href="#links">the webhooks guide</a> or {% call c::external(ctx, "https://jj-vcs.github.io/jj/", "the jj documentation") %}{% endcall %}.</p>
@@ -27,10 +27,10 @@
 
 {%- call cat::entry("tooltip", "Tooltip", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Names an icon-only control, or shows a value's full form: the exact time of a relative one, a full hash, a cut text. It appears on hover, on keyboard focus, and on a tap; Escape, a tap elsewhere, or scrolling closes it.</dd>
-  <dt>Markup</dt><dd><code>data-tip="text"</code> on the element; <code>c::icon_button(ctx, icon, name)</code> for icon-only buttons; <code>c::report(ctx, path, noun, author)</code> for the one that reports what somebody else wrote to the administrators, which shows only on servers where strangers can make accounts. The browser's <code>title</code> isn't used: touch screens and keyboards never show it.</dd>
-  <dt>Variants</dt><dd>Below the element, or above it where there's no room; always inside the screen.</dd>
-  <dt>Accessibility</dt><dd>Never the only place of something needed to act: an icon-only button has its name for screen readers too. Where the text adds to the element's name, screen readers get it as the element's description.</dd>
+  <dt>Purpose</dt><dd>Names an icon-only control, or shows a value’s full form: the exact time of a relative one, a full hash, a cut text. It appears on hover, on keyboard focus, and on a tap; Escape, a tap elsewhere, or scrolling closes it.</dd>
+  <dt>Markup</dt><dd><code>data-tip="text"</code> on the element; <code>c::icon_button(ctx, icon, name)</code> for icon-only buttons; <code>c::report(ctx, path, noun, author)</code> for the one that reports what somebody else wrote to the administrators, which shows only on servers where strangers can make accounts. The browser’s <code>title</code> isn’t used: touch screens and keyboards never show it.</dd>
+  <dt>Variants</dt><dd>Below the element, or above it where there’s no room; always inside the screen.</dd>
+  <dt>Accessibility</dt><dd>Never the only place of something needed to act: an icon-only button has its name for screen readers too. Where the text adds to the element’s name, screen readers get it as the element’s description.</dd>
   <dt>Not for</dt><dd>Help or anything longer than a phrase (a popover or a hint).</dd>
 </dl>
 {%- call cat::example("Icon-only buttons; hover, focus, or tap them.") %}
@@ -40,11 +40,11 @@
 
 {%- call cat::entry("time", "Time", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A moment: relative within seven days ("3 hours ago", "in 2 days", "yesterday"), a date otherwise ("14 Nov 2026"), and the exact date and time with its zone in the tooltip. Where the exact moment is the point (the audit log, deliveries, sessions, tokens, administration) it's shown in full.</dd>
-  <dt>Markup</dt><dd><code>c::time(t)</code>, or <code>c::time(t, true)</code> for the full form; <code>t</code> is the page's time value. How long something took is <code>c::took(t)</code>, in short words ("1 min 8 s"); while it's still running, a script counts on every second.</dd>
+  <dt>Purpose</dt><dd>A moment: relative within seven days (“3 hours ago”, “in 2 days”, “yesterday”), a date otherwise (“14 Nov 2026”), and the exact date and time with its zone in the tooltip. Where the exact moment is the point (the audit log, deliveries, sessions, tokens, administration) it’s shown in full.</dd>
+  <dt>Markup</dt><dd><code>c::time(t)</code>, or <code>c::time(t, true)</code> for the full form; <code>t</code> is the page’s time value. How long something took is <code>c::took(t)</code>, in short words (“1 min 8 s”); while it’s still running, a script counts on every second.</dd>
   <dt>Variants</dt><dd>Past; future; older than a week; full.</dd>
   <dt>Accessibility</dt><dd>A <code>time</code> element with its exact value; the short form is the text read aloud.</dd>
-  <dt>Not for</dt><dd>Calendar dates without a time (a milestone's due date).</dd>
+  <dt>Not for</dt><dd>Calendar dates without a time (a milestone’s due date).</dd>
 </dl>
 {%- call cat::example("Recent, upcoming, older, and in full.") %}
 <ul class="plain-list">
@@ -61,7 +61,7 @@
   <dt>Purpose</dt><dd>A commit hash shows its first 12 characters, linked, with the full hash in its tooltip. A file path wraps after a slash, never inside a name.</dd>
   <dt>Markup</dt><dd><code>c::hash(oid, href)</code>; <code>c::path(path)</code>.</dd>
   <dt>Variants</dt><dd>None.</dd>
-  <dt>Accessibility</dt><dd>Both stay left to right in every language; the full hash is the link's description.</dd>
+  <dt>Accessibility</dt><dd>Both stay left to right in every language; the full hash is the link’s description.</dd>
   <dt>Not for</dt><dd>Change IDs (shown in full, 8 characters).</dd>
 </dl>
 {%- call cat::example("A commit and a long path in a narrow column.") %}
@@ -74,13 +74,13 @@
 
 {%- call cat::entry("cut", "Cut text", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Text cut short where its space is fixed (a table cell, a list row, a menu item): it ends with "…", and its full form is in the tooltip and on the page it links to. Titles, names, and branch names wrap instead.</dd>
+  <dt>Purpose</dt><dd>Text cut short where its space is fixed (a table cell, a list row, a menu item): it ends with “…”, and its full form is in the tooltip and on the page it links to. Titles, names, and branch names wrap instead.</dd>
   <dt>Markup</dt><dd><code>c::cut(text)</code> inside the fixed space.</dd>
   <dt>Variants</dt><dd>None.</dd>
   <dt>Accessibility</dt><dd>The whole text stays in the page for screen readers; the tooltip shows it on hover, focus, and tap.</dd>
   <dt>Not for</dt><dd>Anything a person must read in full to act.</dd>
 </dl>
-{%- call cat::example("A commit's summary in a narrow cell.") %}
+{%- call cat::example("A commit’s summary in a narrow cell.") %}
 <p class="catalog-narrow">{% call c::cut("Rewrite the merge engine so every change keeps its ID across rebases") %}{% endcall %}</p>
 {%- endcall %}
 {%- endcall %}
@@ -94,16 +94,16 @@
   <dt>Not for</dt><dd>Anything needed to finish a task (put it in the hint or the page); actions (a menu).</dd>
 </dl>
 {%- call cat::example("Help next to a setting.") %}
-<div>Push protection {% call c::popover(ctx, "About push protection") %}<p>Slath checks every push for secrets such as tokens and private keys, and refuses a push that adds one.</p><p>An administrator can allow a finding that isn't a secret.</p>{% endcall %}</div>
+<div>Push protection {% call c::popover(ctx, "About push protection") %}<p>Slath checks every push for secrets such as tokens and private keys, and refuses a push that adds one.</p><p>An administrator can allow a finding that isn’t a secret.</p>{% endcall %}</div>
 {%- endcall %}
 {%- endcall %}
 
 {%- call cat::entry("password", "Password field", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A password: an eye button inside the field, at its end, shows and hides the text; pasting is never blocked, and the field tells password managers what it's for.</dd>
+  <dt>Purpose</dt><dd>A password: an eye button inside the field, at its end, shows and hides the text; pasting is never blocked, and the field tells password managers what it’s for.</dd>
   <dt>Markup</dt><dd>A field with <code>input type=password</code> and its <code>autocomplete</code> value (<code>current-password</code>, <code>new-password</code>); the script adds the button.</dd>
   <dt>Variants</dt><dd>Hidden (an eye); shown (a crossed-out eye, the button pressed).</dd>
-  <dt>Accessibility</dt><dd>An icon-only toggle named "Show password" (also its tooltip) that reports whether it's pressed and controls the field; sending the form hides the text again.</dd>
+  <dt>Accessibility</dt><dd>An icon-only toggle named “Show password” (also its tooltip) that reports whether it’s pressed and controls the field; sending the form hides the text again.</dd>
   <dt>Not for</dt><dd>Tokens and secrets shown once (a value to copy).</dd>
 </dl>
 {%- call cat::example("Press the eye.") %}
@@ -116,7 +116,7 @@
 {%- call cat::entry("count", "Length count", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>A field with a length limit says it in its hint; once the text comes within a fifth of the limit, the characters left appear under the field.</dd>
-  <dt>Markup</dt><dd>The control's <code>maxlength</code>; the script adds the count.</dd>
+  <dt>Markup</dt><dd>The control’s <code>maxlength</code>; the script adds the count.</dd>
   <dt>Variants</dt><dd>Far from the limit (nothing shown); near it.</dd>
   <dt>Accessibility</dt><dd>The count describes the field and is announced politely as it changes.</dd>
   <dt>Not for</dt><dd>Fields without a limit.</dd>
@@ -131,9 +131,9 @@
 {%- call cat::entry("names", "Field for several names", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Several people, teams, or labels in one field (reviewers, assignees, labels): suggestions while typing, and each chosen name as a removable chip with its avatar.</dd>
-  <dt>Markup</dt><dd>A field whose input has <code>data-names</code> (<code>data-names="labels"</code> for labels, without avatars) and, for people, <code>data-suggest-users="owner/repo"</code>, with <code>data-suggest-teams</code> where teams of the organization fit too (reviewers). Without scripts it's plain text, names separated by commas.</dd>
+  <dt>Markup</dt><dd>A field whose input has <code>data-names</code> (<code>data-names="labels"</code> for labels, without avatars) and, for people, <code>data-suggest-users="owner/repo"</code>, with <code>data-suggest-teams</code> where teams of the organization fit too (reviewers). Without scripts it’s plain text, names separated by commas.</dd>
   <dt>Variants</dt><dd>Empty; with chips; suggesting.</dd>
-  <dt>Accessibility</dt><dd>The chips are a list named "Chosen"; each remove button is named ("Remove bob"); Backspace in the empty box removes the last chip.</dd>
+  <dt>Accessibility</dt><dd>The chips are a list named “Chosen”; each remove button is named (“Remove bob”); Backspace in the empty box removes the last chip.</dd>
   <dt>Not for</dt><dd>One name (a field for one name).</dd>
 </dl>
 {%- call cat::example("Two reviewers chosen; type another and a comma.") %}
@@ -146,9 +146,9 @@
 {%- call cat::entry("name-field", "Field for one name", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>One person, or one person or team, in a text field (who decides on an approval): suggestions while typing, and choosing one puts its name in the field.</dd>
-  <dt>Markup</dt><dd>A field whose input has <code>data-suggest-users="owner/repo"</code> and <code>data-suggest-single</code>, with <code>data-suggest-teams</code> where a team of the organization fits too (suggested as <code>org/team</code>, after the people). Without scripts it's a plain text field.</dd>
+  <dt>Markup</dt><dd>A field whose input has <code>data-suggest-users="owner/repo"</code> and <code>data-suggest-single</code>, with <code>data-suggest-teams</code> where a team of the organization fits too (suggested as <code>org/team</code>, after the people). Without scripts it’s a plain text field.</dd>
   <dt>Variants</dt><dd>Empty; suggesting; with an error.</dd>
-  <dt>Accessibility</dt><dd>A combobox with a listbox named "People" or "People and teams"; Up and Down choose, Enter or Tab accept, Escape closes.</dd>
+  <dt>Accessibility</dt><dd>A combobox with a listbox named “People” or “People and teams”; Up and Down choose, Enter or Tab accept, Escape closes.</dd>
   <dt>Not for</dt><dd>Several names (a field for several names).</dd>
 </dl>
 {%- call cat::example("A person or team. On a page, suggestions open while typing.") %}
@@ -160,13 +160,13 @@
 
 {%- call cat::entry("sort", "Sorting", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>The order of a list is one of its views: a view menu ("Sort: Newest") next to the others, not a field among the filters.</dd>
+  <dt>Purpose</dt><dd>The order of a list is one of its views: a view menu (“Sort: Newest”) next to the others, not a field among the filters.</dd>
   <dt>Markup</dt><dd><code>m::view_menu(ctx, "Sort", current, region)</code> with one <code>m::view_item</code> per order.</dd>
   <dt>Variants</dt><dd>As the view menu.</dd>
   <dt>Accessibility</dt><dd>As the view menu: the button names the order shown.</dd>
   <dt>Not for</dt><dd>Filters.</dd>
 </dl>
-{%- call cat::example("A list's state and order.") %}
+{%- call cat::example("A list’s state and order.") %}
 <div class="cluster">
 {%- call m::view_menu(ctx, "State", "Open", "") %}{% call m::view_item("#sort", "Open", true, "") %}{% endcall %}{% call m::view_item("#sort", "Closed", false, "") %}{% endcall %}{% endcall %}
 {%- call m::view_menu(ctx, "Sort", "Newest", "") %}{% call m::view_item("#sort", "Newest", true, "") %}{% endcall %}{% call m::view_item("#sort", "Recently updated", false, "") %}{% endcall %}{% endcall %}
@@ -176,8 +176,8 @@
 
 {%- call cat::entry("switches", "On and off", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>There are no toggle switches. A setting that's on or off is a checkbox saved with its form's button; an action that takes effect at once is a button that names it ("Watch", "Unwatch", "Stop bot"). Dates are entered with the browser's date field.</dd>
-  <dt>Markup</dt><dd>An option without a question (<code>f::option("checkbox", …)</code>); a button; <code>input type=date</code> in a field. Following a repository, project, issue, or merge request is <code>m::watch(ctx, action, on, what, off, noun)</code> in the page head: "Watch" or "Unwatch", the tooltip says what notifications follow, and screen readers hear what it watches ("Unwatch this issue"), since a page can show two.</dd>
+  <dt>Purpose</dt><dd>There are no toggle switches. A setting that’s on or off is a checkbox saved with its form’s button; an action that takes effect at once is a button that names it (“Watch”, “Unwatch”, “Stop bot”). Dates are entered with the browser’s date field.</dd>
+  <dt>Markup</dt><dd>An option without a question (<code>f::option("checkbox", …)</code>); a button; <code>input type=date</code> in a field. Following a repository, project, issue, or merge request is <code>m::watch(ctx, action, on, what, off, noun)</code> in the page head: “Watch” or “Unwatch”, the tooltip says what notifications follow, and screen readers hear what it watches (“Unwatch this issue”), since a page can show two.</dd>
   <dt>Variants</dt><dd>None.</dd>
   <dt>Accessibility</dt><dd>Native controls, labelled.</dd>
   <dt>Not for</dt><dd>Mutually exclusive alternatives (the choice component).</dd>
@@ -197,7 +197,7 @@
   <dt>Markup</dt><dd><code>c::dialog(ctx, id, title)</code> with the content as its body, and a <code>button[data-dialog]</code> whose <code>aria-controls</code> names it. Dialogs need scripts: a button that only opens one is <code>hidden</code> until they run.</dd>
   <dt>Variants</dt><dd>None.</dd>
   <dt>Accessibility</dt><dd>A modal <code>dialog</code> named by its heading: focus moves into it and stays there, Escape and the close button close it, and focus goes back to the button that opened it.</dd>
-  <dt>Not for</dt><dd>Forms that are a page's task (a page), confirmations (the danger section), or help for one setting (a popover).</dd>
+  <dt>Not for</dt><dd>Forms that are a page’s task (a page), confirmations (the danger section), or help for one setting (a popover).</dd>
 </dl>
 {%- call cat::example("A dialog, opened by its button.") %}
 <button type="button" class="button" data-dialog aria-controls="demo-dialog">Open the dialog</button>
@@ -213,25 +213,25 @@
 {%- call cat::entry("shortcuts", "Keyboard shortcuts", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Faster ways to do what buttons and links already do. Every shortcut follows a control on the page and never does more than it; the list of shortcuts names them all, by where they work.</dd>
-  <dt>Markup</dt><dd><code>aria-keyshortcuts</code> on the control, and its key in its tooltip ("Next change (n)"); a single-key shortcut that follows a link marks it with <code>data-key</code>. Scripts check <code>singleKey(e)</code> (<code>web/src/keys.ts</code>) before acting on a key without Ctrl or ⌘. Each shortcut is listed in <code>shortcuts.html</code>, opened by <kbd>?</kbd> and the footer's "Keyboard shortcuts" button.</dd>
-  <dt>Variants</dt><dd>Single keys (<kbd>j</kbd>, <kbd>n</kbd>, <kbd>?</kbd>): only while focus is in their component, or, for <kbd>?</kbd>, anywhere outside fields. With Ctrl or ⌘ (<kbd>Ctrl+Enter</kbd>): where they're listed.</dd>
-  <dt>Accessibility</dt><dd>Single keys never act while focus is in a field, and each person can turn them off (Settings → Appearance, or the list's own button), as WCAG 2.1.4 asks; shortcuts with Ctrl or ⌘ stay. Each one has a button or link that does the same.</dd>
+  <dt>Markup</dt><dd><code>aria-keyshortcuts</code> on the control, and its key in its tooltip (“Next change (n)”); a single-key shortcut that follows a link marks it with <code>data-key</code>. Scripts check <code>singleKey(e)</code> (<code>web/src/keys.ts</code>) before acting on a key without Ctrl or ⌘. Each shortcut is listed in <code>shortcuts.html</code>, opened by <kbd>?</kbd> and the footer’s “Keyboard shortcuts” button.</dd>
+  <dt>Variants</dt><dd>Single keys (<kbd>j</kbd>, <kbd>n</kbd>, <kbd>?</kbd>): only while focus is in their component, or, for <kbd>?</kbd>, anywhere outside fields. With Ctrl or ⌘ (<kbd>Ctrl+Enter</kbd>): where they’re listed.</dd>
+  <dt>Accessibility</dt><dd>Single keys never act while focus is in a field, and each person can turn them off (Settings → Appearance, or the list’s own button), as WCAG 2.1.4 asks; shortcuts with Ctrl or ⌘ stay. Each one has a button or link that does the same.</dd>
   <dt>Not for</dt><dd>Actions without a control on the page; keys the browser or screen readers use (arrows outside composite widgets, Alt+letters).</dd>
 </dl>
-{%- call cat::example("The footer's button opens the list of this page.") %}
+{%- call cat::example("The footer’s button opens the list of this page.") %}
 <button type="button" class="button button-quiet" data-dialog aria-controls="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts</button>
 {%- endcall %}
 {%- endcall %}
 
 {%- call cat::entry("palette", "Command palette", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Reaching any of the page's actions by name from the keyboard: the links and buttons of the global bar, the side menu, the tabs, the page heading's actions, and the footer, and every control with a shortcut, each with where it is and its keys. Taking one follows that link or presses that button. The last entry searches for what's typed, as Enter does when nothing else matches.</dd>
-  <dt>Markup</dt><dd>Drawn by the frame (<code>palette.html</code>, a dialog) and filled from the page when it opens; nothing to add to a page. An action shows up when it's in one of those places or has <code>aria-keyshortcuts</code>; menu items, links within the page that aren't shortcuts, and disabled controls don't.</dd>
+  <dt>Purpose</dt><dd>Reaching any of the page’s actions by name from the keyboard: the links and buttons of the global bar, the side menu, the tabs, the page heading’s actions, and the footer, and every control with a shortcut, each with where it is and its keys. Taking one follows that link or presses that button. The last entry searches for what’s typed, as Enter does when nothing else matches.</dd>
+  <dt>Markup</dt><dd>Drawn by the frame (<code>palette.html</code>, a dialog) and filled from the page when it opens; nothing to add to a page. An action shows up when it’s in one of those places or has <code>aria-keyshortcuts</code>; menu items, links within the page that aren’t shortcuts, and disabled controls don’t.</dd>
   <dt>Variants</dt><dd>None.</dd>
-  <dt>Accessibility</dt><dd>Opened by <kbd>Ctrl+K</kbd> (<kbd>⌘K</kbd>) or the global bar's search, a link to the search page without scripts. A combobox field with a listbox: typing filters, <kbd>↑</kbd> and <kbd>↓</kbd> choose, <kbd>Enter</kbd>, a click, or a tap takes one, <kbd>Escape</kbd> closes; the number of matching actions is announced. In the editor, <kbd>Ctrl+K</kbd> stays the link shortcut.</dd>
-  <dt>Not for</dt><dd>Search results (the search page), or actions the page doesn't offer.</dd>
+  <dt>Accessibility</dt><dd>Opened by <kbd>Ctrl+K</kbd> (<kbd>⌘K</kbd>) or the global bar’s search, a link to the search page without scripts. A combobox field with a listbox: typing filters, <kbd>↑</kbd> and <kbd>↓</kbd> choose, <kbd>Enter</kbd>, a click, or a tap takes one, <kbd>Escape</kbd> closes; the number of matching actions is announced. In the editor, <kbd>Ctrl+K</kbd> stays the link shortcut.</dd>
+  <dt>Not for</dt><dd>Search results (the search page), or actions the page doesn’t offer.</dd>
 </dl>
-{%- call cat::example("The global bar's search opens the palette of this page.") %}
+{%- call cat::example("The global bar’s search opens the palette of this page.") %}
 <p>The search at the top of this page: <kbd>Ctrl+K</kbd>.</p>
 {%- endcall %}
 {%- endcall %}

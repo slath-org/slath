@@ -11,16 +11,16 @@
 <div class="page">
 <header class="page-head">
   <div class="page-head-row"><h1>Timeline and status</h1></div>
-  <p class="page-head-intro">The same fact always looks the same: a status is an icon and words in one of three tones, a decision page answers "can this move forward?" first, and the history is one timeline, oldest first.</p>
+  <p class="page-head-intro">The same fact always looks the same: a status is an icon and words in one of three tones, a decision page answers “can this move forward?” first, and the history is one timeline, oldest first.</p>
 </header>
 
 {%- call cat::entry("status-line", "Status line", "Stable") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A status in one line: an icon, the words, and a reason. Three tones only: done (check), waiting (clock: normal, nothing wrong yet), and blocking (cross: something must change). Waiting is never red, so red keeps meaning "act". Used for requirements, checks (also in the details column), deliveries, confirmations, and the instance's health.</dd>
-  <dt>Markup</dt><dd>A line of its own: <code>m::status_line(ctx, tone, text)</code>, a <code>p.status-line.tone-{done|waiting|blocking}</code> (icon, a small gap, then the words). Inside text, a table cell, or a fact: <code>m::status_text(ctx, tone, text)</code>, the same as <code>span.status-line.status-inline</code> at the text's size. In a list: <code>li.tone-*</code> with <code>m::tone_icon(ctx, tone)</code>, then the words in a <code>span</code>; checks in a details column are a <code>ul.plain-list</code> of these.</dd>
+  <dt>Purpose</dt><dd>A status in one line: an icon, the words, and a reason. Three tones only: done (check), waiting (clock: normal, nothing wrong yet), and blocking (cross: something must change). Waiting is never red, so red keeps meaning “act”. Used for requirements, checks (also in the details column), deliveries, confirmations, and the instance’s health.</dd>
+  <dt>Markup</dt><dd>A line of its own: <code>m::status_line(ctx, tone, text)</code>, a <code>p.status-line.tone-{done|waiting|blocking}</code> (icon, a small gap, then the words). Inside text, a table cell, or a fact: <code>m::status_text(ctx, tone, text)</code>, the same as <code>span.status-line.status-inline</code> at the text’s size. In a list: <code>li.tone-*</code> with <code>m::tone_icon(ctx, tone)</code>, then the words in a <code>span</code>; checks in a details column are a <code>ul.plain-list</code> of these.</dd>
   <dt>Variants</dt><dd>The three tones; with a reporter and a time on a second line.</dd>
-  <dt>Accessibility</dt><dd>The icon is decorative; screen readers hear the tone as a word ("Done:", "Waiting:", "Blocking:") before the reason. Color only adds to icon and words.</dd>
-  <dt>Not for</dt><dd>An issue's or merge request's state (state label); categories (badge). A state that blocks, such as Conflict or Unresolved, is a status line, never a red badge.</dd>
+  <dt>Accessibility</dt><dd>The icon is decorative; screen readers hear the tone as a word (“Done:”, “Waiting:”, “Blocking:”) before the reason. Color only adds to icon and words.</dd>
+  <dt>Not for</dt><dd>An issue’s or merge request’s state (state label); categories (badge). A state that blocks, such as Conflict or Unresolved, is a status line, never a red badge.</dd>
 </dl>
 {%- call cat::example("A line of its own, and inline in facts.") %}
 {% call m::status_line(ctx, "blocking", "Conflict recorded by jj") %}{% endcall %}
@@ -37,7 +37,7 @@
 </ul>
 {%- call d::disclosure(ctx, "Skipped (1)") %}
 <ul class="plain-list">
-  <li class="tone-unknown">{% call m::tone_icon(ctx, "unknown") %}{% endcall %}<span><strong>web</strong>: skipped – Nothing that it's for has changed</span></li>
+  <li class="tone-unknown">{% call m::tone_icon(ctx, "unknown") %}{% endcall %}<span><strong>web</strong>: skipped – Nothing that it’s for has changed</span></li>
 </ul>
 {%- endcall %}
 {%- endcall %}
@@ -45,10 +45,10 @@
 
 {%- call cat::entry("readiness", "Readiness card and requirement rows", "Stable") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>At the top of a decision page and again where the person acts: a headline, a reason where no requirement row says it already (ready, merged, closed), one primary action chosen for the viewer, and the requirements as status lines. A requirement that isn't done opens in place to its fix and its evidence.</dd>
+  <dt>Purpose</dt><dd>At the top of a decision page and again where the person acts: a headline, a reason where no requirement row says it already (ready, merged, closed), one primary action chosen for the viewer, and the requirements as status lines. A requirement that isn’t done opens in place to its fix and its evidence.</dd>
   <dt>Markup</dt><dd><code>section.readiness.tone-*</code> with <code>.readiness-head</code> (icon, <code>h2.readiness-title</code>, reason, action) and <code>ul.requirements</code> of <code>li.requirement</code>; an open one is a <code>details</code> whose summary ends with the turning chevron.</dd>
-  <dt>Variants</dt><dd>The three tones; with or without an action. The merge box next to the forms is <code>section.readiness.readiness-short</code>: the headline, reason, and strip only, and a link up to the card ("2 requirements missing"). A requirement with parts, such as owner areas, lists them inside its row as <code>ul.requirement-parts</code> of <code>li.requirement-part.tone-*</code> status lines. Met requirements without evidence to open fold into one row after the others ("4 of 6 requirements met", "All 6 requirements are met") that opens to their list. Under the headline (and reason), <code>svg.readiness-strip</code> shows every requirement as a segment, met first, then waiting, then blocking, so how far it has come shows at a glance. The review tier keeps a row of its own, its words over <code>span.requirement-tier</code>'s ladder of tiers (RoleLadder's <code>.role-step</code>s, the applied one <code>.is-on</code>), hidden from assistive technology. Required checks that don't apply fold into one last, muted row, <code>li.requirement.tone-skipped</code> with a dashed circle, that opens to the reason for each. At the top of the page, whom it waits on follows the strip: <code>div.waiting-on</code> with a label and <code>ul.wait-chips</code> of <code>li.wait-chip</code>, each a linked name, how long in words, and <code>svg.wait-bar</code>: that time against the repository's last reminder age, with ticks at the earlier ages, <code>.wait-overdue</code> past it.</dd>
-  <dt>Accessibility</dt><dd>A section named by its headline (the card headline, 18 px, keeps its <code>h2</code> level). The strip repeats the rows, which still name each requirement, so it's hidden from assistive technology and never replaces them. A wait chip's bar only repeats its words and is hidden from assistive technology.</dd>
+  <dt>Variants</dt><dd>The three tones; with or without an action. The merge box next to the forms is <code>section.readiness.readiness-short</code>: the headline, reason, and strip only, and a link up to the card (“2 requirements missing”). A requirement with parts, such as owner areas, lists them inside its row as <code>ul.requirement-parts</code> of <code>li.requirement-part.tone-*</code> status lines. Met requirements without evidence to open fold into one row after the others (“4 of 6 requirements met”, “All 6 requirements are met”) that opens to their list. Under the headline (and reason), <code>svg.readiness-strip</code> shows every requirement as a segment, met first, then waiting, then blocking, so how far it has come shows at a glance. The review tier keeps a row of its own, its words over <code>span.requirement-tier</code>’s ladder of tiers (RoleLadder’s <code>.role-step</code>s, the applied one <code>.is-on</code>), hidden from assistive technology. Required checks that don’t apply fold into one last, muted row, <code>li.requirement.tone-skipped</code> with a dashed circle, that opens to the reason for each. At the top of the page, whom it waits on follows the strip: <code>div.waiting-on</code> with a label and <code>ul.wait-chips</code> of <code>li.wait-chip</code>, each a linked name, how long in words, and <code>svg.wait-bar</code>: that time against the repository’s last reminder age, with ticks at the earlier ages, <code>.wait-overdue</code> past it.</dd>
+  <dt>Accessibility</dt><dd>A section named by its headline (the card headline, 18 px, keeps its <code>h2</code> level). The strip repeats the rows, which still name each requirement, so it’s hidden from assistive technology and never replaces them. A wait chip’s bar only repeats its words and is hidden from assistive technology.</dd>
   <dt>Not for</dt><dd>Pages where nothing is decided.</dd>
 </dl>
 {%- call cat::example("Waiting for an approval; one requirement blocking.") %}
@@ -110,7 +110,7 @@
         <summary>{% call m::tone_icon(ctx, "done") %}{% endcall %}<span>3 of 7 requirements met<span class="disclosure">{% call m::icon(ctx, "chevron-down") %}{% endcall %}</span></span></summary>
         <ul class="requirement-fix requirement-parts" aria-label="Met requirements">
           <li class="requirement-part tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span>The merge request is open.</span></li>
-          <li class="requirement-part tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span>It's ready for review.</span></li>
+          <li class="requirement-part tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span>It’s ready for review.</span></li>
           <li class="requirement-part tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span>No conflicts with main.</span></li>
         </ul>
       </details>
@@ -156,7 +156,7 @@
 
 {%- call cat::entry("timeline", "Timeline", "Stable") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>The one history of an issue or merge request, oldest first: comments with a header line and their text, events as single lines with an icon and the actor first, consecutive events folded into one line, reviews with their verdict, and the marker of what's new since the viewer's review. Filters may narrow it but never split or reorder it.</dd>
+  <dt>Purpose</dt><dd>The one history of an issue or merge request, oldest first: comments with a header line and their text, events as single lines with an icon and the actor first, consecutive events folded into one line, reviews with their verdict, and the marker of what’s new since the viewer’s review. Filters may narrow it but never split or reorder it.</dd>
   <dt>Markup</dt><dd><code>ol.timeline</code> of <code>li.timeline-comment</code> (an <code>article</code> with <code>header.comment-header</code>, the text, and <code>div.comment-actions</code> for the author and moderators), <code>li.timeline-event</code>, <code>li.timeline-event.timeline-group</code> (a disclosure), <code>li.timeline-review</code>, and <code>li.since-marker</code>. Names are account names; times are the time component.</dd>
   <dt>Variants</dt><dd>Comment (edited, hidden, deleted); event; event group; review (approved, changes requested, stale); since marker.</dd>
   <dt>Accessibility</dt><dd>An ordered list; each comment is an article named by its author; icons are decorative.</dd>
@@ -197,13 +197,13 @@
 
 {%- call cat::entry("thread", "Review thread", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A conversation on a line, a file, or the whole merge request: where it is and on which revision, the code it's about, its comments (a suggestion under its comment), and its end: the reply box and, for those who may, "Resolve thread". One markup in the conversation and in the diff.</dd>
-  <dt>Markup</dt><dd><code>li.timeline-comment.timeline-thread</code> &gt; <code>article</code> with the header, the code snippet (or, on a brief field, the field's text in <code>pre.thread-quote</code>), <code>ol.thread-comments</code>, and <code>div.thread-actions</code> holding <code>d::reply_box</code> and the <code>reply-resolve</code> button.</dd>
-  <dt>Variants</dt><dd>Current; from an earlier revision; outdated; resolved; addressed by a bot; with a finding (a bot's, in a neutral category), and "Stale" once it was left unresolved on an earlier revision; on a field of a change's brief, quoting it, and "On an earlier brief" once the brief changed.</dd>
+  <dt>Purpose</dt><dd>A conversation on a line, a file, or the whole merge request: where it is and on which revision, the code it’s about, its comments (a suggestion under its comment), and its end: the reply box and, for those who may, “Resolve thread”. One markup in the conversation and in the diff.</dd>
+  <dt>Markup</dt><dd><code>li.timeline-comment.timeline-thread</code> &gt; <code>article</code> with the header, the code snippet (or, on a brief field, the field’s text in <code>pre.thread-quote</code>), <code>ol.thread-comments</code>, and <code>div.thread-actions</code> holding <code>d::reply_box</code> and the <code>reply-resolve</code> button.</dd>
+  <dt>Variants</dt><dd>Current; from an earlier revision; outdated; resolved; addressed by a bot; with a finding (a bot’s, in a neutral category), and “Stale” once it was left unresolved on an earlier revision; on a field of a change’s brief, quoting it, and “On an earlier brief” once the brief changed.</dd>
   <dt>Accessibility</dt><dd>An article named by its place; the code is a scrolling region; bot text carries the evidence chip and the Bot badge.</dd>
   <dt>Not for</dt><dd>Comments on the whole issue (timeline comments).</dd>
 </dl>
-{%- call cat::example("A thread with a suggestion and a bot's comment.") %}
+{%- call cat::example("A thread with a suggestion and a bot’s comment.") %}
 <ol class="timeline">
 <li class="timeline-comment timeline-thread">
   <article aria-label="Thread on src/config.rs, line 3">
@@ -248,7 +248,7 @@
 </li>
 </ol>
 {%- endcall %}
-{%- call cat::example("A thread on a field of a change's brief.") %}
+{%- call cat::example("A thread on a field of a change’s brief.") %}
 <ol class="timeline">
 <li class="timeline-comment timeline-thread">
   <article aria-label="Thread on Brief of change rknkxnxx, version 2: Approach">
@@ -269,11 +269,11 @@ Show them above the diff.</pre>
 
 {%- call cat::entry("reported-text", "Reported text", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>What somebody reported to the administrators, as it was written at that moment: on the form that reports it, and in the administrators' list.</dd>
+  <dt>Purpose</dt><dd>What somebody reported to the administrators, as it was written at that moment: on the form that reports it, and in the administrators’ list.</dd>
   <dt>Markup</dt><dd><code>div.reported-text</code> with the plain text in a <code>bdi</code>, in the frame of the reported thing.</dd>
   <dt>Variants</dt><dd>Short; long, which scrolls inside.</dd>
-  <dt>Accessibility</dt><dd>A group named "Text" that takes the keyboard's focus, so that it can be scrolled.</dd>
-  <dt>Not for</dt><dd>Text that's shown to readers: that's rendered Markdown. Reported text never is, so that it loads no image and hides no address behind a link.</dd>
+  <dt>Accessibility</dt><dd>A group named “Text” that takes the keyboard’s focus, so that it can be scrolled.</dd>
+  <dt>Not for</dt><dd>Text that’s shown to readers: that’s rendered Markdown. Reported text never is, so that it loads no image and hides no address behind a link.</dd>
 </dl>
 {%- call cat::example("An advertisement.") %}
 <div class="reported-text" role="group" aria-label="Text" tabindex="0"><bdi>Cheap watches!
@@ -283,13 +283,13 @@ Show them above the diff.</pre>
 
 {%- call cat::entry("brief-images", "Brief images", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Screenshots an author shows with a brief item: the author's claim like its text, under the brief's own label (its author and "Author's claim"), never one label per image.</dd>
-  <dt>Markup</dt><dd>Under an item's text, <code>div.brief-images</code> with a <code>figure</code> per image: the image as a link to itself, with the author's text alternative, and for its uploader and admins a quiet Remove image button in the <code>figcaption</code>. An effect with images puts Before and After in <code>div.brief-sides</code>, a column each (side by side where both fit). A removed image is <code>span.attachment-removed</code>. In the brief form, each image is <code>div.brief-form-image</code>: a thumbnail (decorative) beside <code>div.brief-form-image-fields</code>.</dd>
+  <dt>Purpose</dt><dd>Screenshots an author shows with a brief item: the author’s claim like its text, under the brief’s own label (its author and “Author’s claim”), never one label per image.</dd>
+  <dt>Markup</dt><dd>Under an item’s text, <code>div.brief-images</code> with a <code>figure</code> per image: the image as a link to itself, with the author’s text alternative, and for its uploader and admins a quiet Remove image button in the <code>figcaption</code>. An effect with images puts Before and After in <code>div.brief-sides</code>, a column each (side by side where both fit). A removed image is <code>span.attachment-removed</code>. In the brief form, each image is <code>div.brief-form-image</code>: a thumbnail (decorative) beside <code>div.brief-form-image-fields</code>.</dd>
   <dt>Variants</dt><dd>Of the item; before and after; removed; in the form.</dd>
   <dt>Accessibility</dt><dd>The text alternative is required on saving and names the link. Images are at least the target size, so a tiny one can still be tapped. Before and After are words, not positions.</dd>
   <dt>Not for</dt><dd>Images in Markdown (the attachment pipeline shows those); animated images (refused in briefs).</dd>
 </dl>
-{%- call cat::example("An effect's before and after, and a removed image.") %}
+{%- call cat::example("An effect’s before and after, and a removed image.") %}
 <div class="brief-sides">
   <div>
     <p class="commit-body"><strong>Before</strong>
@@ -307,7 +307,7 @@ Links are underlined.</p>
 <div class="brief-form-image">
   <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 100'%3E%3Crect width='160' height='100' fill='%23e8ebe9'/%3E%3Crect x='12' y='14' width='90' height='10' fill='%234a5e55'/%3E%3Crect x='12' y='34' width='136' height='6' fill='%23a3aca7'/%3E%3Crect x='12' y='48' width='120' height='6' fill='%23a3aca7'/%3E%3C/svg%3E" alt="">
   <div class="brief-form-image-fields">
-    {%- call f::field("cat-alt", "Image 1: what it shows", "For people who can't see it.") %}
+    {%- call f::field("cat-alt", "Image 1: what it shows", "For people who can’t see it.") %}
     <textarea id="cat-alt" rows="2" aria-describedby="cat-alt-hint">The page with underlined links</textarea>
     {%- endcall %}
     {%- call f::option("checkbox", "cat-drop", "cat-drop", "1", "Leave it out") %}{% endcall %}
@@ -318,10 +318,10 @@ Links are underlined.</p>
 
 {%- call cat::entry("stack", "Stack and change steps", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A merge request's stack drawn as a graph: on a change's page in the details column, the branch it builds on first, then each change, bottom first, with its subject, short ID, a person for its review (checked: approved, crossed: changes requested, with a magnifier: not reviewed yet), a circle or clock for its checks, a badge when it's new, returned, or landed, and a status line for what blocks it (unresolved, a conflict jj recorded). The shown change is filled and its row tinted. Above the change, one group per kind of step, [‹ Change 2 of 6 ›] and [‹ Version 1 of 3 ›], with arrow buttons to the previous and next one. Only for a stack of more than one change.</dd>
-  <dt>Markup</dt><dd><code>div.change-graph</code> with the base, <code>p.graph-node</code> holding <code>m::graph_mark(ctx, "base")</code> and the branch, then <code>ol</code> &gt; <code>li.graph-node</code> (<code>[aria-current=true]</code> for the shown one), each <code>m::graph_mark(ctx, "change")</code> (a rounded square; <code>"commit"</code> draws a circle) and <code>div.graph-body</code>: the subject (a link, or <code>strong</code> for the shown change), then <code>p.graph-meta</code> with the ID, <code>m::graph_pip(ctx, "review"|"checks", tone, words)</code>, and <code>m::graph_badge(word, rest)</code>, then status lines. The rail's solid line is ancestry; <code>.graph-versions</code> draws it dashed between versions of one change, <code>.graph-loose</code> leaves it out. The steps: <code>nav.cluster.change-steps</code> of <code>div.step-group[role=group]</code>, each an icon link (<code>a.button.button-quiet.button-icon[data-key]</code> with <code>aria-keyshortcuts</code> and its name in words), <code>span.step-label</code> naming the group, and the other icon link.</dd>
-  <dt>Variants</dt><dd>A change's versions: <code>ol.change-graph.graph-versions</code>, each version a circle on a dashed line (a revision link, not ancestry), the shown one filled and not a link, with its checks as a pip, its facts, and how it was matched; then <code>form.version-picker</code>, two labeled selects that compare any two versions. The Changes tab: <code>div.change-graph.change-graph-wide</code>, each subject an <code>a.graph-title</code> in the weight of a list row's title, the meta line adding author, time, commit, and the other merge requests with the change, then the form that binds an unresolved commit; a commit tracked as no change is a circle. Linked merge requests in a merge request's details column: the target branch as the base, then each merge request in the order they merge, its reference and its readiness as a pip (<code>m::graph_pip(ctx, "state", tone, headline)</code>), its title, and the buttons that move it. With removed changes: a second section, "Removed changes", as a <code>ul.change-graph.graph-loose</code> of <code>li.graph-node.graph-removed</code> (a dashed mark), each with the revision that removed it. At an end, its arrow stays in place, dimmed and hidden from screen readers (<code>.step-none</code>), so the label doesn't move. The version group only appears for a change with more than one version. A merge queue (<code>repo/queue_line.html</code>): the branch as the base, then each merge request in the order they land, with its checks as a bar (<code>m::bar_track</code>), and below it the same in words as a status (<code>m::status_text</code>) and how long they may still take; in a merge request's merge box, itself, the two ahead of it, and a dashed node that counts the others.</dd>
-  <dt>Accessibility</dt><dd>An ordered list, so its order is announced; the base reads "Builds on main", the shown change "(shown)". Marks are decorative; each pip's words are its text for screen readers and its tooltip, and its icon differs by state, so the graph survives grayscale. j and k (changes), [ and ] (versions) act only while focus is inside the change view and do exactly what the buttons do; each button's tooltip names its key.</dd>
+  <dt>Purpose</dt><dd>A merge request’s stack drawn as a graph: on a change’s page in the details column, the branch it builds on first, then each change, bottom first, with its subject, short ID, a person for its review (checked: approved, crossed: changes requested, with a magnifier: not reviewed yet), a circle or clock for its checks, a badge when it’s new, returned, or landed, and a status line for what blocks it (unresolved, a conflict jj recorded). The shown change is filled and its row tinted. Above the change, one group per kind of step, [‹ Change 2 of 6 ›] and [‹ Version 1 of 3 ›], with arrow buttons to the previous and next one. Only for a stack of more than one change.</dd>
+  <dt>Markup</dt><dd><code>div.change-graph</code> with the base, <code>p.graph-node</code> holding <code>m::graph_mark(ctx, "base")</code> and the branch, then <code>ol</code> &gt; <code>li.graph-node</code> (<code>[aria-current=true]</code> for the shown one), each <code>m::graph_mark(ctx, "change")</code> (a rounded square; <code>"commit"</code> draws a circle) and <code>div.graph-body</code>: the subject (a link, or <code>strong</code> for the shown change), then <code>p.graph-meta</code> with the ID, <code>m::graph_pip(ctx, "review"|"checks", tone, words)</code>, and <code>m::graph_badge(word, rest)</code>, then status lines. The rail’s solid line is ancestry; <code>.graph-versions</code> draws it dashed between versions of one change, <code>.graph-loose</code> leaves it out. The steps: <code>nav.cluster.change-steps</code> of <code>div.step-group[role=group]</code>, each an icon link (<code>a.button.button-quiet.button-icon[data-key]</code> with <code>aria-keyshortcuts</code> and its name in words), <code>span.step-label</code> naming the group, and the other icon link.</dd>
+  <dt>Variants</dt><dd>A change’s versions: <code>ol.change-graph.graph-versions</code>, each version a circle on a dashed line (a revision link, not ancestry), the shown one filled and not a link, with its checks as a pip, its facts, and how it was matched; then <code>form.version-picker</code>, two labeled selects that compare any two versions. The Changes tab: <code>div.change-graph.change-graph-wide</code>, each subject an <code>a.graph-title</code> in the weight of a list row’s title, the meta line adding author, time, commit, and the other merge requests with the change, then the form that binds an unresolved commit; a commit tracked as no change is a circle. Linked merge requests in a merge request’s details column: the target branch as the base, then each merge request in the order they merge, its reference and its readiness as a pip (<code>m::graph_pip(ctx, "state", tone, headline)</code>), its title, and the buttons that move it. With removed changes: a second section, “Removed changes”, as a <code>ul.change-graph.graph-loose</code> of <code>li.graph-node.graph-removed</code> (a dashed mark), each with the revision that removed it. At an end, its arrow stays in place, dimmed and hidden from screen readers (<code>.step-none</code>), so the label doesn’t move. The version group only appears for a change with more than one version. A merge queue (<code>repo/queue_line.html</code>): the branch as the base, then each merge request in the order they land, with its checks as a bar (<code>m::bar_track</code>), and below it the same in words as a status (<code>m::status_text</code>) and how long they may still take; in a merge request’s merge box, itself, the two ahead of it, and a dashed node that counts the others.</dd>
+  <dt>Accessibility</dt><dd>An ordered list, so its order is announced; the base reads “Builds on main”, the shown change “(shown)”. Marks are decorative; each pip’s words are its text for screen readers and its tooltip, and its icon differs by state, so the graph survives grayscale. j and k (changes), [ and ] (versions) act only while focus is inside the change view and do exactly what the buttons do; each button’s tooltip names its key.</dd>
   <dt>Not for</dt><dd>Navigation between pages of a context (side menu); a commit list (item list).</dd>
 </dl>
 {%- call cat::example("A stack of three, the second change shown.") %}
@@ -371,7 +371,7 @@ Links are underlined.</p>
       <form class="cluster change-form" action="#stack"><label class="visually-hidden" for="demo-bind">Change for 3f2a91c</label><select id="demo-bind"><option>Split into a new change</option></select><button type="button" class="button">Apply</button></form>
     {%- endcall %}
     </div></li>
-    <li class="graph-node">{% call m::graph_mark(ctx, "commit") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Fix the tests</a></p><p class="graph-meta"><span>alice · 1 hour ago · <code>9b0c4de</code></span></p>{% call m::status_line(ctx, "blocking", "Unresolved") %}{% endcall %}<p class="change-note">This commit's IDs name 2 different changes.</p><form class="cluster change-form" action="#stack"><label class="visually-hidden" for="demo-resolve">Change for 9b0c4de</label><select id="demo-resolve"><option>Continue kxwmqrst</option><option>Start a new change</option></select><button type="button" class="button">Apply</button></form></div></li>
+    <li class="graph-node">{% call m::graph_mark(ctx, "commit") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Fix the tests</a></p><p class="graph-meta"><span>alice · 1 hour ago · <code>9b0c4de</code></span></p>{% call m::status_line(ctx, "blocking", "Unresolved") %}{% endcall %}<p class="change-note">This commit’s IDs name 2 different changes.</p><form class="cluster change-form" action="#stack"><label class="visually-hidden" for="demo-resolve">Change for 9b0c4de</label><select id="demo-resolve"><option>Continue kxwmqrst</option><option>Start a new change</option></select><button type="button" class="button">Apply</button></form></div></li>
   </ol>
 </div>
 {%- endcall %}
@@ -395,7 +395,7 @@ Links are underlined.</p>
   </ol>
 </div>
 {%- endcall %}
-{%- call cat::example("A merge queue whose changes to different projects don't wait for each other: <code>div.queue-lines</code> with a section for each line.") %}
+{%- call cat::example("A merge queue whose changes to different projects don’t wait for each other: <code>div.queue-lines</code> with a section for each line.") %}
 <div class="queue-lines">
   <section class="section" aria-labelledby="demo-line-1">
     <h2 id="demo-line-1">web</h2>
@@ -418,7 +418,7 @@ Links are underlined.</p>
   </section>
 </div>
 {%- endcall %}
-{%- call cat::example("A change's versions, the second shown: commits joined by dashed revision links, then the picker that compares any two.") %}
+{%- call cat::example("A change’s versions, the second shown: commits joined by dashed revision links, then the picker that compares any two.") %}
 <ol class="change-graph graph-versions" aria-label="Example versions">
   <li class="graph-node">{% call m::graph_mark(ctx, "commit") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Version 1</a></p><p class="graph-meta"><span>{% call m::graph_pip(ctx, "checks", "blocking", "1 of 2 checks failing") %}{% endcall %} Revision 1 · {% call p::git_identity(ctx, "Alice Example", "alice") %}{% endcall %} · yesterday · <code>a1e62f5c7d0b</code> · 1 file, +20 −0</span></p><p class="graph-meta">First version. <a href="#stack">Compare with version 2</a></p></div></li>
   <li class="graph-node" aria-current="true">{% call m::graph_mark(ctx, "commit") %}{% endcall %}<div class="graph-body"><p><strong>Version 2</strong></p><p class="graph-meta"><span>{% call m::graph_pip(ctx, "checks", "done", "All 2 checks passed") %}{% endcall %} Revision 3 · {% call p::git_identity(ctx, "Alice Example", "alice") %}{% endcall %} · 3 hours ago · <code>b2f73a6d8e1c</code> · 1 file, +21 −0 · 2 comments</span></p><p class="graph-meta">Matched by its change ID.</p></div></li>
@@ -435,10 +435,10 @@ Links are underlined.</p>
 
 {%- call cat::entry("chips", "Badges, state labels, counts, labels", "Stable") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Small facts beside text, each for its own job: a badge for a category or flag (Private, Archived, Bot, Outdated); the state label for an issue's or merge request's state; a count for a number; a label as a color dot and its name; the evidence chip for what kind of evidence something is (observed, reported, claimed).</dd>
-  <dt>Markup</dt><dd><code>span.badge</code>; <code>span.state-label.state-{open|closed|merged|draft|iterating}</code> with its icon; <code>m::tab</code>'s or <code>span.count</code>; <code>a.label-chip</code> with its swatch; <code>m::evidence(kind)</code>.</dd>
+  <dt>Purpose</dt><dd>Small facts beside text, each for its own job: a badge for a category or flag (Private, Archived, Bot, Outdated); the state label for an issue’s or merge request’s state; a count for a number; a label as a color dot and its name; the evidence chip for what kind of evidence something is (observed, reported, claimed).</dd>
+  <dt>Markup</dt><dd><code>span.badge</code>; <code>span.state-label.state-{open|closed|merged|draft|iterating}</code> with its icon; <code>m::tab</code>’s or <code>span.count</code>; <code>a.label-chip</code> with its swatch; <code>m::evidence(kind)</code>.</dd>
   <dt>Variants</dt><dd>As listed. No filled, saturated badges.</dd>
-  <dt>Accessibility</dt><dd>Words, never color alone; a state label's icon is decorative.</dd>
+  <dt>Accessibility</dt><dd>Words, never color alone; a state label’s icon is decorative.</dd>
   <dt>Not for</dt><dd>Statuses of checks or requirements, and states that block such as Conflict (status line).</dd>
 </dl>
 {%- call cat::example("One of each.") %}

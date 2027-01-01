@@ -18,10 +18,10 @@
     <caption id="choosing-caption" class="visually-hidden">Which message follows what</caption>
     <thead><tr><th scope="col">What happened</th><th scope="col">Message</th></tr></thead>
     <tbody>
-      <tr><td>A form was submitted and the page reloaded</td><td>Success summary at the top of that form's section</td></tr>
-      <tr><td>A form failed</td><td>Error summary leading the form, and each field's own message</td></tr>
+      <tr><td>A form was submitted and the page reloaded</td><td>Success summary at the top of that form’s section</td></tr>
+      <tr><td>A form failed</td><td>Error summary leading the form, and each field’s own message</td></tr>
       <tr><td>The page or its subject is in a state the person should know</td><td>Notice at the top of the page, information or warning</td></tr>
-      <tr><td>One part of the page needs a word</td><td>Notice line in that part's frame</td></tr>
+      <tr><td>One part of the page needs a word</td><td>Notice line in that part’s frame</td></tr>
       <tr><td>A part loaded in place failed, or an action without a page load finished</td><td>Toast</td></tr>
     </tbody>
   </table>
@@ -38,7 +38,7 @@
 </dl>
 {%- call cat::example("Information and warning.") %}
 <div class="stack">
-{%- call msg::notice() %}<p>This repository is archived. It's read-only.</p>{% endcall %}
+{%- call msg::notice() %}<p>This repository is archived. It’s read-only.</p>{% endcall %}
 {%- call msg::notice("warning") %}<p>The last 5 attempts failed. After 50 failures in a row, Slath switches the webhook off.</p>{% endcall %}
 </div>
 {%- endcall %}
@@ -49,8 +49,8 @@
 
 {%- call cat::entry("saved", "Success summary", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>What a submitted form did, in the past tense with its object: "Webhook saved."</dd>
-  <dt>Markup</dt><dd><code>msg::saved(text)</code>, first in the section of the form that was sent. A new secret shown once adds its value to copy and "It won't be shown again."</dd>
+  <dt>Purpose</dt><dd>What a submitted form did, in the past tense with its object: “Webhook saved.”</dd>
+  <dt>Markup</dt><dd><code>msg::saved(text)</code>, first in the section of the form that was sent. A new secret shown once adds its value to copy and “It won’t be shown again.”</dd>
   <dt>Variants</dt><dd>Text only; with a value to copy.</dd>
   <dt>Accessibility</dt><dd><code>role=status</code>: announced politely after the page loads.</dd>
   <dt>Not for</dt><dd>Results without a page load (toast); anything the person must still do (notice).</dd>
@@ -62,11 +62,11 @@
 
 {%- call cat::entry("error-summary", "Error summary", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Leads a form that failed: the heading "There is a problem", then one link per invalid field that says what to enter. Each field also shows its own message, and everything entered stays.</dd>
+  <dt>Purpose</dt><dd>Leads a form that failed: the heading “There is a problem”, then one link per invalid field that says what to enter. Each field also shows its own message, and everything entered stays.</dd>
   <dt>Markup</dt><dd><code>msg::error_summary()</code> with one <code>&lt;li&gt;&lt;a href="#field"&gt;</code> per field, first in the failed form, not at the top of the page.</dd>
   <dt>Variants</dt><dd>One or several errors. An error of the whole form (a conflict) is an item without a link.</dd>
   <dt>Accessibility</dt><dd><code>role=alert</code>, receives focus after the submit; each link moves focus to its field. The heading is a message heading (15 px).</dd>
-  <dt>Not for</dt><dd>Failures without a form (toast or notice); a field's own message (under the field).</dd>
+  <dt>Not for</dt><dd>Failures without a form (toast or notice); a field’s own message (under the field).</dd>
 </dl>
 {%- call cat::example("Two invalid fields.") %}
 {%- call msg::error_summary() %}
@@ -82,7 +82,7 @@
   <dt>Markup</dt><dd><code>msg::notice_line(ctx, tone, text)</code> inside a frame; <code>tone</code> is <code>info</code>, <code>waiting</code>, or <code>warning</code>.</dd>
   <dt>Variants</dt><dd>Information; waiting; warning.</dd>
   <dt>Accessibility</dt><dd>The icon is decorative; the sentence says it all.</dd>
-  <dt>Not for</dt><dd>The page's state (notice).</dd>
+  <dt>Not for</dt><dd>The page’s state (notice).</dd>
 </dl>
 {%- call cat::example("In a frame.") %}
 <section class="frame" aria-labelledby="demo-auto-merge">
@@ -96,10 +96,10 @@
 {%- call cat::entry("empty", "Empty state", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>One sentence with a full stop where a list or a value would be: what will appear there.</dd>
-  <dt>Markup</dt><dd><code>msg::empty(text)</code>, also in details columns ("No one is assigned.").</dd>
-  <dt>Variants</dt><dd>None. A list that is empty because of its filters says so ("No issues match these filters.").</dd>
+  <dt>Markup</dt><dd><code>msg::empty(text)</code>, also in details columns (“No one is assigned.”).</dd>
+  <dt>Variants</dt><dd>None. A list that is empty because of its filters says so (“No issues match these filters.”).</dd>
   <dt>Accessibility</dt><dd>Plain text in secondary color (contrast checked).</dd>
-  <dt>Not for</dt><dd>Errors; content that can't be shown to this person (it looks like nothing exists).</dd>
+  <dt>Not for</dt><dd>Errors; content that can’t be shown to this person (it looks like nothing exists).</dd>
 </dl>
 {%- call cat::example("Empty lists.") %}
 <div class="stack">
@@ -111,10 +111,10 @@
 
 {%- call cat::entry("busy", "Busy region", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Something arrives later than the page. A region being replaced (a page loading, a list changing its view, a diff file loading) keeps its content and shows a thin bar along its top; values still computed in a region of known shape (a file's last change) show a skeleton bar of the text's size, so nothing moves when they arrive; a submit that takes a while shows the button's spinner and ignores a second press. Every sign waits for <code>--busy-delay</code>, so fast responses don't flash.</dd>
-  <dt>Markup</dt><dd>Any region with <code>aria-busy="true"</code>; the scripts set and clear it around every in-place load, also on the button or link that started it. A pending value is <code>span.pending[aria-hidden=true]</code> inside a busy region, with the region's name saying what is still computed. Forms need nothing: <code>busy.ts</code> marks the submit button.</dd>
+  <dt>Purpose</dt><dd>Something arrives later than the page. A region being replaced (a page loading, a list changing its view, a diff file loading) keeps its content and shows a thin bar along its top; values still computed in a region of known shape (a file’s last change) show a skeleton bar of the text’s size, so nothing moves when they arrive; a submit that takes a while shows the button’s spinner and ignores a second press. Every sign waits for <code>--busy-delay</code>, so fast responses don’t flash.</dd>
+  <dt>Markup</dt><dd>Any region with <code>aria-busy="true"</code>; the scripts set and clear it around every in-place load, also on the button or link that started it. A pending value is <code>span.pending[aria-hidden=true]</code> inside a busy region, with the region’s name saying what is still computed. Forms need nothing: <code>busy.ts</code> marks the submit button.</dd>
   <dt>Variants</dt><dd>Bar (region), skeleton (pending value), spinner (control). The bar moves, the skeleton pulses, and the spinner turns only without a reduced-motion preference.</dd>
-  <dt>Accessibility</dt><dd><code>aria-busy</code> tells screen readers to wait; the page's status region (<code>#busy-status</code>) says "Loading…" once a load takes longer than the delay and is emptied when it ends. Focus stays or moves to the new region's heading. Forced colors draw the bar and skeleton in system colors.</dd>
+  <dt>Accessibility</dt><dd><code>aria-busy</code> tells screen readers to wait; the page’s status region (<code>#busy-status</code>) says “Loading…” once a load takes longer than the delay and is emptied when it ends. Focus stays or moves to the new region’s heading. Forced colors draw the bar and skeleton in system colors.</dd>
   <dt>Not for</dt><dd>Work that takes longer than a page load (a fork, an import): those show a notice and a state.</dd>
 </dl>
 {%- call cat::example("A list region while it loads.") %}
@@ -131,7 +131,7 @@
 {%- call cat::entry("toast", "Toast", "Stable") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>The result of something that happened without a page load, and failed in-place loads, with a way to retry.</dd>
-  <dt>Markup</dt><dd>Shown by the scripts in the page's polite live region; a button with <code>data-toast</code> shows an informational one.</dd>
+  <dt>Markup</dt><dd>Shown by the scripts in the page’s polite live region; a button with <code>data-toast</code> shows an informational one.</dd>
   <dt>Variants</dt><dd>Information; error (with retry).</dd>
   <dt>Accessibility</dt><dd>Announced politely (errors at once); stays until closed or replaced; never the only place of something the person must act on.</dd>
   <dt>Not for</dt><dd>Results of forms that reload the page; states (notice).</dd>

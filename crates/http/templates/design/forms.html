@@ -9,20 +9,20 @@
 <div class="page">
 <header class="page-head">
   <div class="page-head-row"><h1>Forms</h1></div>
-  <p class="page-head-intro">A form is fields, questions, and groups of fields, then one row of buttons. Everything is required unless its label says "(optional)". After a failed submit the error summary leads the form, each field shows its message, and what was entered stays.</p>
+  <p class="page-head-intro">A form is fields, questions, and groups of fields, then one row of buttons. Everything is required unless its label says “(optional)”. After a failed submit the error summary leads the form, each field shows its message, and what was entered stays.</p>
 </header>
 
 {%- call cat::entry("form", "Form", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Holds a form's parts at the items distance, at the width of single-line fields (32 rem); the wide form (48 rem) holds long text and the Markdown editor. Controls fill the form's width.</dd>
-  <dt>Markup</dt><dd><code>form.form-layout</code> or <code>form.form-layout-wide</code>, with fields, questions, groups, then <code>f::buttons</code>. A form that isn't the page's only one sits in a section or a frame with a title.</dd>
+  <dt>Purpose</dt><dd>Holds a form’s parts at the items distance, at the width of single-line fields (32 rem); the wide form (48 rem) holds long text and the Markdown editor. Controls fill the form’s width.</dd>
+  <dt>Markup</dt><dd><code>form.form-layout</code> or <code>form.form-layout-wide</code>, with fields, questions, groups, then <code>f::buttons</code>. A form that isn’t the page’s only one sits in a section or a frame with a title.</dd>
   <dt>Variants</dt><dd>Normal; wide. States: as entered; failed (error summary first, see Messages).</dd>
   <dt>Accessibility</dt><dd>Every control has a visible label; errors are linked from the summary and named by <code>aria-describedby</code>.</dd>
   <dt>Not for</dt><dd>A single button that acts at once (an inline action); filters of a list (the filter disclosure).</dd>
 </dl>
 {%- call cat::example("A new access token: two fields, a question, and the buttons.") %}
 <form class="form-layout" action="#form">
-  {%- call f::field("demo-name", "Name", "What it's for, for example \"laptop\" or \"CI deploy\".") %}
+  {%- call f::field("demo-name", "Name", "What it’s for, for example “laptop” or “CI deploy”.") %}
   <input id="demo-name" name="name" type="text"{% call f::described("demo-name", "x", "") %}{% endcall %}>
   {%- endcall %}
   {%- call f::field("demo-expires", "Expires") %}
@@ -40,7 +40,7 @@
   {%- call msg::error_summary() %}
     <li><a href="#demo-name-2">Enter a name of 1 to 100 characters.</a></li>
   {%- endcall %}
-  {%- call f::field("demo-name-2", "Name", "What it's for, for example \"laptop\" or \"CI deploy\".", "Enter a name of 1 to 100 characters.") %}
+  {%- call f::field("demo-name-2", "Name", "What it’s for, for example “laptop” or “CI deploy”.", "Enter a name of 1 to 100 characters.") %}
   <input id="demo-name-2" name="name" type="text"{% call f::described("demo-name-2", "x", "x") %}{% endcall %}>
   {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> token</span></button>{% endcall %}
@@ -70,10 +70,10 @@
 
 {%- call cat::entry("question", "Question and option", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A question with options to choose: a legend in the label's style, then checkboxes or radios. Each option's name is in regular weight, with its explanation under the name.</dd>
+  <dt>Purpose</dt><dd>A question with options to choose: a legend in the label’s style, then checkboxes or radios. Each option’s name is in regular weight, with its explanation under the name.</dd>
   <dt>Markup</dt><dd><code>f::question(id, legend, hint, error)</code> around <code>f::option(kind, id, name, value, label, checked, hint)</code> calls.</dd>
   <dt>Variants</dt><dd>Radios (one answer); checkboxes (several). With or without explanations. States per option: default, focus, checked, disabled; the question: invalid.</dd>
-  <dt>Accessibility</dt><dd>A <code>fieldset</code> whose legend names the group; each option's label names its control and is a full-size target.</dd>
+  <dt>Accessibility</dt><dd>A <code>fieldset</code> whose legend names the group; each option’s label names its control and is a full-size target.</dd>
   <dt>Not for</dt><dd>Alternatives that show different content (the choice component); a single on/off setting (one option without a question, a checkbox).</dd>
 </dl>
 {%- call cat::example("Radios with explanations.") %}
@@ -89,8 +89,8 @@
 
 {%- call cat::entry("option-follow-up", "Option with a follow-up", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>An option of a question whose fields apply only while it's chosen, such as whom an approval leaves the decision to. They sit under the option's name, lined up with it, and are hidden while another option is chosen.</dd>
-  <dt>Markup</dt><dd><code>f::option_follow_up(kind, id, name, value, label, checked, hint)</code> around <code>f::field</code> calls, among the question's <code>f::option</code> calls.</dd>
+  <dt>Purpose</dt><dd>An option of a question whose fields apply only while it’s chosen, such as whom an approval leaves the decision to. They sit under the option’s name, lined up with it, and are hidden while another option is chosen.</dd>
+  <dt>Markup</dt><dd><code>f::option_follow_up(kind, id, name, value, label, checked, hint)</code> around <code>f::field</code> calls, among the question’s <code>f::option</code> calls.</dd>
   <dt>Variants</dt><dd>Chosen (fields shown) or not (hidden); fields with errors. Without <code>:has()</code>, the fields always show, under their option.</dd>
   <dt>Accessibility</dt><dd>The fields follow their option in reading and tab order and have their own labels; hidden fields are out of the tab order. Choosing the option needs no script.</dd>
   <dt>Not for</dt><dd>Alternatives that each show their own content (the choice component); fields that apply to every option (put them after the question).</dd>
@@ -114,7 +114,7 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>A few options with short names that change how the field above them works, such as how a search matches.</dd>
   <dt>Markup</dt><dd><code>f::option_row(label)</code> around <code>f::option</code> calls without an explanation.</dd>
-  <dt>Accessibility</dt><dd>A group with a name for screen readers; it isn't shown, so the options must make sense by themselves.</dd>
+  <dt>Accessibility</dt><dd>A group with a name for screen readers; it isn’t shown, so the options must make sense by themselves.</dd>
   <dt>Not for</dt><dd>Options that need an explanation, or a choice of one (a question).</dd>
 </dl>
 {%- call cat::example("Three ways to match; the line wraps on a narrow screen.") %}
@@ -151,9 +151,9 @@
 
 {%- call cat::entry("field-group", "Group of fields", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Two or more fields that belong together, under a legend in the subsection heading's style; its fields keep the items distance, and the group is the groups distance from what's around it.</dd>
+  <dt>Purpose</dt><dd>Two or more fields that belong together, under a legend in the subsection heading’s style; its fields keep the items distance, and the group is the groups distance from what’s around it.</dd>
   <dt>Markup</dt><dd><code>f::field_group(legend)</code> around the fields, inside a form.</dd>
-  <dt>Variants</dt><dd>Nested: a group inside a group, for one item made of several fields (an effect with its before and after), the groups distance from its neighbors; written as <code>&lt;fieldset class="field-group"&gt;</code> with its legend, which is <code>visually-hidden</code> when its first field's label already names it.</dd>
+  <dt>Variants</dt><dd>Nested: a group inside a group, for one item made of several fields (an effect with its before and after), the groups distance from its neighbors; written as <code>&lt;fieldset class="field-group"&gt;</code> with its legend, which is <code>visually-hidden</code> when its first field’s label already names it.</dd>
   <dt>Accessibility</dt><dd>A <code>fieldset</code> named by its legend, also when the legend is visually hidden.</dd>
   <dt>Not for</dt><dd>One question (a question); a whole form (its section heading names it).</dd>
 </dl>
@@ -187,11 +187,11 @@
 
 {%- call cat::entry("form-buttons", "Form buttons", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>The form's buttons, one row at its end: the primary action first, at most one primary, each at its own width. In a details column they fill the column.</dd>
-  <dt>Markup</dt><dd><code>f::buttons()</code> around the buttons, last in the form. Labels are verbs; what the form's heading already names follows as a visually hidden suffix, so the accessible name is whole: under "New token", <code>Create&lt;span class="visually-hidden"&gt; token&lt;/span&gt;</code>. Where no heading names it, the label does: "Save rule". Danger buttons name exactly what goes.</dd>
-  <dt>Variants</dt><dd>One or several buttons; a quiet "Cancel" last.</dd>
+  <dt>Purpose</dt><dd>The form’s buttons, one row at its end: the primary action first, at most one primary, each at its own width. In a details column they fill the column.</dd>
+  <dt>Markup</dt><dd><code>f::buttons()</code> around the buttons, last in the form. Labels are verbs; what the form’s heading already names follows as a visually hidden suffix, so the accessible name is whole: under “New token”, <code>Create&lt;span class="visually-hidden"&gt; token&lt;/span&gt;</code>. Where no heading names it, the label does: “Save rule”. Danger buttons name exactly what goes.</dd>
+  <dt>Variants</dt><dd>One or several buttons; a quiet “Cancel” last.</dd>
   <dt>Accessibility</dt><dd>Real buttons; reading order is the visual order.</dd>
-  <dt>Not for</dt><dd>Actions on the whole page (the page heading's actions).</dd>
+  <dt>Not for</dt><dd>Actions on the whole page (the page heading’s actions).</dd>
 </dl>
 {%- call cat::example("Primary, secondary, cancel.") %}
 {%- call f::buttons() %}<button type="button" class="button button-primary">Send reply</button><button type="button" class="button">Add to my review</button><button type="button" class="button button-quiet">Cancel</button>{% endcall %}
@@ -201,21 +201,21 @@
 {%- call cat::entry("copy-value", "Value to copy", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>A value to take elsewhere: a clone URL, a new token, a setup key. Read-only, monospace, selected as one piece, with a copy button.</dd>
-  <dt>Markup</dt><dd><code>f::copy_value(ctx, id, label, value, copy_label)</code>. A new secret shows once, in the success summary, with "It won't be shown again."</dd>
+  <dt>Markup</dt><dd><code>f::copy_value(ctx, id, label, value, copy_label)</code>. A new secret shows once, in the success summary, with “It won’t be shown again.”</dd>
   <dt>Variants</dt><dd>On its own; in a menu (Clone, Check out), in <code>div.menu-panel.copy-panel</code>, <code>copy-panel-wide</code> for long commands. Without scripts the copy button stays hidden and the value can be selected.</dd>
-  <dt>Accessibility</dt><dd>The field is labelled; the button is named ("Copy the token") and reports the copy in a toast.</dd>
+  <dt>Accessibility</dt><dd>The field is labelled; the button is named (“Copy the token”) and reports the copy in a toast.</dd>
   <dt>Not for</dt><dd>Values to edit (a field); commands to run (commands to copy).</dd>
 </dl>
 {%- call cat::example("In a menu: commands to check out a merge request, in the wide copy panel.") %}
 <details class="menu">
   <summary class="button">Check out{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
   <div class="menu-panel copy-panel copy-panel-wide">
-    <p class="menu-hint text-secondary">Run in your clone to get this merge request's latest revision.</p>
+    <p class="menu-hint text-secondary">Run in your clone to get this merge request’s latest revision.</p>
     {%- call m::commands(ctx, "demo-checkout", "Git commands to check out this merge request", "git fetch origin refs/merge-requests/12/head && \\\ngit switch --detach FETCH_HEAD", "Copy the Git commands") %}{% endcall %}
   </div>
 </details>
 {%- endcall %}
-{%- call cat::example("Two-factor setup: the QR code, and the setup key for those who can't scan it.") %}
+{%- call cat::example("Two-factor setup: the QR code, and the setup key for those who can’t scan it.") %}
 <div class="stack">
 <img class="qr-code" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath d='M0 0h1v1H0zM2 0h2v1H2zM1 2h1v2H1zM3 3h1v1H3z'/%3E%3C/svg%3E" width="96" height="96" alt="QR code with the setup key shown below">
 {%- call f::copy_value(ctx, "demo-setup-key", "Setup key", "JBSWY3DPEHPK3PXP", "Copy the setup key") %}{% endcall %}
@@ -225,7 +225,7 @@
 <ol class="recovery-codes"><li><code>4f9k-2m7q</code></li><li><code>8x3d-6p1w</code></li><li><code>t5n8-c2v9</code></li></ol>
 {%- endcall %}
 {%- call cat::example("A new token, shown once.") %}
-{%- call msg::saved("Token created. It won't be shown again.") %}{% endcall %}
+{%- call msg::saved("Token created. It won’t be shown again.") %}{% endcall %}
 {%- call f::copy_value(ctx, "demo-token", "New token", "slath_pat_0123456789abcdefghijklmnop", "Copy the token") %}{% endcall %}
 {%- endcall %}
 {%- endcall %}
@@ -236,10 +236,10 @@
   <dt>Markup</dt><dd><code>f::danger(id, title, text, level)</code> around the form; <code>level</code> 2 at the end of a page, 3 inside a part of it.</dd>
   <dt>Variants</dt><dd>One button; with a typed confirmation.</dd>
   <dt>Accessibility</dt><dd>A section named by its heading. The red frame only adds to the words.</dd>
-  <dt>Not for</dt><dd>Reversible actions (they happen at once, with the way back next to them); removing one's own things (one named button).</dd>
+  <dt>Not for</dt><dd>Reversible actions (they happen at once, with the way back next to them); removing one’s own things (one named button).</dd>
 </dl>
 {%- call cat::example("Deleting a repository.") %}
-{%- call f::danger("demo-danger", "Delete this repository", "The repository disappears at once. An administrator can restore it for a few days; after that it's gone for good.") %}
+{%- call f::danger("demo-danger", "Delete this repository", "The repository disappears at once. An administrator can restore it for a few days; after that it’s gone for good.") %}
 <form class="form-layout" action="#danger">
   {%- call f::field("demo-confirm", "Type alice/demo to confirm") %}<input id="demo-confirm" type="text" autocomplete="off">{% endcall %}
   {%- call f::buttons() %}<button type="submit" class="button button-danger">Delete repository alice/demo</button>{% endcall %}
@@ -249,10 +249,10 @@
 {%- endcall %}
 {%- call cat::entry("filter-bar", "Filter bar", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>One or two filters above a short list, such as a repository's tags by project and by the start of their name: the fields side by side, aligned at their inputs, the button at the end of the last, wrapping on narrow screens. Only while there's something to filter.</dd>
-  <dt>Markup</dt><dd><code>form.cluster.filter-bar[role=search]</code> with <code>f::field</code> calls; the last field's input and button in <code>div.input-with-button</code>. It swaps the list's region (<code>m::swap_region</code>).</dd>
+  <dt>Purpose</dt><dd>One or two filters above a short list, such as a repository’s tags by project and by the start of their name: the fields side by side, aligned at their inputs, the button at the end of the last, wrapping on narrow screens. Only while there’s something to filter.</dd>
+  <dt>Markup</dt><dd><code>form.cluster.filter-bar[role=search]</code> with <code>f::field</code> calls; the last field’s input and button in <code>div.input-with-button</code>. It swaps the list’s region (<code>m::swap_region</code>).</dd>
   <dt>Accessibility</dt><dd>A search landmark; every field has its label.</dd>
-  <dt>Not for</dt><dd>Lists with many filters (the list filters' disclosure); a search across pages (the search page).</dd>
+  <dt>Not for</dt><dd>Lists with many filters (the list filters’ disclosure); a search across pages (the search page).</dd>
 </dl>
 {%- call cat::example("A project and the start of a name.") %}
 <form method="get" action="#" class="cluster filter-bar" role="search">

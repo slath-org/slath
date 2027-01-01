@@ -18,11 +18,11 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>Things people open by their title: issues, merge requests, repositories, notifications, commits, changes. Rows separated by lines, not cards: a state icon, the title, labels, and one line of secondary facts; counts at the end.</dd>
   <dt>Markup</dt><dd><code>ul.item-list</code> &gt; <code>li.item-row</code> with <code>span.item-state</code>, <code>div.item-main</code> (<code>a.item-title</code>, <code>span.item-labels</code>, <code>p.item-meta</code>), and <code>span.item-count</code>.</dd>
-  <dt>Variants</dt><dd>Issue, merge request (with its readiness: the readiness card's tone as one icon, its headline as tooltip; then <code>p.item-meta.item-status</code>, its check and approval states as inline status lines, left out when it has neither), notification (unread rows keep the title's weight), repository, commit, change, label, milestone (with <code>progress.milestone-progress</code>). Rows that can be changed end with <code>div.item-actions</code>, icon buttons with tooltips. Compact density removes padding, never text size.</dd>
-  <dt>Accessibility</dt><dd>A list; the state icon has its word for screen readers; the title is the row's one link.</dd>
+  <dt>Variants</dt><dd>Issue, merge request (with its readiness: the readiness card’s tone as one icon, its headline as tooltip; then <code>p.item-meta.item-status</code>, its check and approval states as inline status lines, left out when it has neither), notification (unread rows keep the title’s weight), repository, commit, change, label, milestone (with <code>progress.milestone-progress</code>). Rows that can be changed end with <code>div.item-actions</code>, icon buttons with tooltips. Compact density removes padding, never text size.</dd>
+  <dt>Accessibility</dt><dd>A list; the state icon has its word for screen readers; the title is the row’s one link.</dd>
   <dt>Not for</dt><dd>Records compared by column (a table); the properties of one thing (facts).</dd>
 </dl>
-{%- call cat::example("An open issue with a label, a merged merge request, a milestone with its progress and the row's actions, and an unread notification.") %}
+{%- call cat::example("An open issue with a label, a merged merge request, a milestone with its progress and the row’s actions, and an unread notification.") %}
 <ul class="item-list">
   <li class="item-row">
     <span class="item-state item-state-open">{% call m::icon(ctx, "circle-dot") %}{% endcall %}<span class="visually-hidden">open</span></span>
@@ -70,8 +70,8 @@
 
 {%- call cat::entry("groups", "List groups", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A list sorted by one state that decides what to do next, such as open merge requests by readiness: each group says the state once, so the rows don't repeat it.</dd>
-  <dt>Markup</dt><dd><code>section.item-group</code> labelled by its <code>h2.item-group-heading</code> (the state's tone icon in <code>span.item-group-tone</code>, its words, and a <code>span.count</code> of the group on all pages, with the noun for screen readers), then a <code>ul.item-list</code> of list rows. Groups stand in a <code>div.stack</code> (the list's own), so space separates them; they come in the order that puts decisions first, and a group continues on the next page.</dd>
+  <dt>Purpose</dt><dd>A list sorted by one state that decides what to do next, such as open merge requests by readiness: each group says the state once, so the rows don’t repeat it.</dd>
+  <dt>Markup</dt><dd><code>section.item-group</code> labelled by its <code>h2.item-group-heading</code> (the state’s tone icon in <code>span.item-group-tone</code>, its words, and a <code>span.count</code> of the group on all pages, with the noun for screen readers), then a <code>ul.item-list</code> of list rows. Groups stand in a <code>div.stack</code> (the list’s own), so space separates them; they come in the order that puts decisions first, and a group continues on the next page.</dd>
   <dt>Accessibility</dt><dd>Headings make the groups navigable; the tone is an icon with its word, never color alone.</dd>
   <dt>Not for</dt><dd>Lists by a property people filter by (labels, authors): filters, not groups.</dd>
 </dl>
@@ -109,11 +109,11 @@
 
 {%- call cat::entry("readiness-bar", "Readiness bar", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>How the open merge requests of a part of a repository stand at a glance, such as a project's: one bar split by readiness, ready first, then blocking, waiting, and not checked yet.</dd>
-  <dt>Markup</dt><dd><code>div.readiness-bar</code> with an <code>svg.readiness-bar-track</code> of one <code>rect.tone-*</code> per state that has merge requests, its width the state's share, then <code>p.readiness-bar-legend</code>: each state as an inline status line with its count ("2 ready"). The server computes the widths, so it needs no script and no inline style.</dd>
+  <dt>Purpose</dt><dd>How the open merge requests of a part of a repository stand at a glance, such as a project’s: one bar split by readiness, ready first, then blocking, waiting, and not checked yet.</dd>
+  <dt>Markup</dt><dd><code>div.readiness-bar</code> with an <code>svg.readiness-bar-track</code> of one <code>rect.tone-*</code> per state that has merge requests, its width the state’s share, then <code>p.readiness-bar-legend</code>: each state as an inline status line with its count (“2 ready”). The server computes the widths, so it needs no script and no inline style.</dd>
   <dt>Accessibility</dt><dd>The bar is decorative and hidden from screen readers; the legend says the same with icons and words, so color only adds to it.</dd>
-  <dt>Variants</dt><dd>Open merge requests by readiness; a plan's criteria by state (passed, failed, waiting, claimed only), over <code>ul.plan-criteria</code> of status lines; what became of landed changes, a bar per review tier, where <code>tone-changed</code> with a pencil stands for changed again. Where a sentence beside it says the counts already, such as a brief's coverage, <code>m::bar_track</code> draws the bar alone.</dd>
-  <dt>Not for</dt><dd>One merge request's readiness (the readiness card); progress toward a goal (a milestone's <code>progress</code>).</dd>
+  <dt>Variants</dt><dd>Open merge requests by readiness; a plan’s criteria by state (passed, failed, waiting, claimed only), over <code>ul.plan-criteria</code> of status lines; what became of landed changes, a bar per review tier, where <code>tone-changed</code> with a pencil stands for changed again. Where a sentence beside it says the counts already, such as a brief’s coverage, <code>m::bar_track</code> draws the bar alone.</dd>
+  <dt>Not for</dt><dd>One merge request’s readiness (the readiness card); progress toward a goal (a milestone’s <code>progress</code>).</dd>
 </dl>
 {%- call cat::example("Six open merge requests: two ready, one blocking, two waiting, one not checked yet.") %}
 {%- call m::readiness_bar(ctx, demo_bar) %}{% endcall %}
@@ -121,7 +121,7 @@
 {%- call cat::example("What landed under a review tier: held, changed again, reverted, and too recent to say.") %}
 <dl class="facts"><dt>docs</dt><dd>{% call m::readiness_bar(ctx, outcome_bar) %}{% endcall %}</dd></dl>
 {%- endcall %}
-{%- call cat::example("A plan's criteria in a details column: the bar of their states, then each as a status line; one only claimed, with a dashed circle.") %}
+{%- call cat::example("A plan’s criteria in a details column: the bar of their states, then each as a status line; one only claimed, with a dashed circle.") %}
 {%- call m::readiness_bar(ctx, demo_bar) %}{% endcall %}
 <ul class="plain-list plan-criteria" aria-label="Criteria">
   <li class="status-line tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span>Every example parses {% call m::evidence("Reported") %}{% endcall %} <span class="text-secondary">· ci/parser: passed</span></span></li>
@@ -133,8 +133,8 @@
 
 {%- call cat::entry("table", "Table of records", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Records compared by column: tokens, keys, sessions, members, users, deliveries. Below 40 rem of page width each row becomes a block: the first cell as its title, the others as labelled lines, the row's actions at its end, so no value or action is off screen.</dd>
-  <dt>Markup</dt><dd><code>div.table-wrap[role=region][tabindex=0][aria-labelledby]</code> &gt; <code>table.table.table-records</code> with a caption; every <code>td</code> carries <code>data-label</code> with its column's name; the actions cell is <code>td.table-actions</code>, with several actions in a <code>div.cluster</code>.</dd>
+  <dt>Purpose</dt><dd>Records compared by column: tokens, keys, sessions, members, users, deliveries. Below 40 rem of page width each row becomes a block: the first cell as its title, the others as labelled lines, the row’s actions at its end, so no value or action is off screen.</dd>
+  <dt>Markup</dt><dd><code>div.table-wrap[role=region][tabindex=0][aria-labelledby]</code> &gt; <code>table.table.table-records</code> with a caption; every <code>td</code> carries <code>data-label</code> with its column’s name; the actions cell is <code>td.table-actions</code>, with several actions in a <code>div.cluster</code>.</dd>
   <dt>Variants</dt><dd>Wide (a table, where dates and names of accounts keep to one line); narrow (stacked blocks, without the labels of empty cells). The cells of a row start on the same line, and opening a disclosure in one moves none of the others. Empty: an empty state instead of the table.</dd>
   <dt>Accessibility</dt><dd>A real table with column headers and a caption; stacked, the column names show as labels and stay in the header for screen readers.</dd>
   <dt>Not for</dt><dd>Things opened by title (list rows); layout.</dd>
@@ -167,7 +167,7 @@
 
 {%- call cat::entry("facts", "Facts", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>The properties of one thing, as names and values: a bot's activity, a delivery, the instance's health.</dd>
+  <dt>Purpose</dt><dd>The properties of one thing, as names and values: a bot’s activity, a delivery, the instance’s health.</dd>
   <dt>Markup</dt><dd><code>dl.facts</code> with <code>dt</code> and <code>dd</code> pairs. On narrow screens each value goes under its name.</dd>
   <dt>Variants</dt><dd>None.</dd>
   <dt>Accessibility</dt><dd>A description list: each name labels its value.</dd>
@@ -184,10 +184,10 @@
 
 {%- call cat::entry("pager", "Pager", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>More results: "Next page", and "Previous page" where the list has it, as buttons in a navigation region below the list. A list that loads in place keeps the rest of the page.</dd>
-  <dt>Markup</dt><dd><code>l::pager(prev, next)</code>; an empty link leaves that button out, and with neither the pager isn't shown.</dd>
+  <dt>Purpose</dt><dd>More results: “Next page”, and “Previous page” where the list has it, as buttons in a navigation region below the list. A list that loads in place keeps the rest of the page.</dd>
+  <dt>Markup</dt><dd><code>l::pager(prev, next)</code>; an empty link leaves that button out, and with neither the pager isn’t shown.</dd>
   <dt>Variants</dt><dd>Next only; previous and next; previous only.</dd>
-  <dt>Accessibility</dt><dd>A <code>nav</code> named "Pages"; links with <code>rel=prev</code> and <code>rel=next</code>.</dd>
+  <dt>Accessibility</dt><dd>A <code>nav</code> named “Pages”; links with <code>rel=prev</code> and <code>rel=next</code>.</dd>
   <dt>Not for</dt><dd>Steps of a process.</dd>
 </dl>
 {%- call cat::example("Both directions.") %}
@@ -197,9 +197,9 @@
 
 {%- call cat::entry("more", "And N more", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A short list in a limited space (a details column, a card, a requirement) shows up to five items, then "and N more", which links to the full list or, when the list has no page of its own, shows the rest in place. N is at least 2: with six items, all six show, since "and 1 more" would take the place of the item it hides.</dd>
+  <dt>Purpose</dt><dd>A short list in a limited space (a details column, a card, a requirement) shows up to five items, then “and N more”, which links to the full list or, when the list has no page of its own, shows the rest in place. N is at least 2: with six items, all six show, since “and 1 more” would take the place of the item it hides.</dd>
   <dt>Markup</dt><dd>The first five items, then <code>l::more(href, n)</code>; six or fewer items without it.</dd>
-  <dt>Variants</dt><dd><strong>In place:</strong> for a list with no page of its own (a fact in the Facts panel), the list's last item is <code>li.more-in-place</code> holding <code>d::disclosure(ctx, "and N more")</code> with the rest as a <code>ul.plain-list</code>, so what opens continues the list at its spacing and stays with it.</dd>
+  <dt>Variants</dt><dd><strong>In place:</strong> for a list with no page of its own (a fact in the Facts panel), the list’s last item is <code>li.more-in-place</code> holding <code>d::disclosure(ctx, "and N more")</code> with the rest as a <code>ul.plain-list</code>, so what opens continues the list at its spacing and stays with it.</dd>
   <dt>Accessibility</dt><dd>A link that says how many more there are; in place, a disclosure that says it, opened by tap, click, Enter, or Space.</dd>
   <dt>Not for</dt><dd>Lists with their own page (they use the pager).</dd>
 </dl>

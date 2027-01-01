@@ -7,18 +7,18 @@
 <div class="page">
 <header class="page-head">
   <div class="page-head-row"><h1>Code</h1></div>
-  <p class="page-head-intro">Code is one of Slath's most important content types: diffs that read correctly, long-form text people write, and the editor they write it in.</p>
+  <p class="page-head-intro">Code is one of Slath’s most important content types: diffs that read correctly, long-form text people write, and the editor they write it in.</p>
 </header>
 
 {%- call cat::entry("code-toolbar", "Code toolbar", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Above the files of the code pages: the branch, tag, or commit shown with its switcher and its commit on the start side, how a fork's branch compares with its parent, and Download and Clone at the end.</dd>
+  <dt>Purpose</dt><dd>Above the files of the code pages: the branch, tag, or commit shown with its switcher and its commit on the start side, how a fork’s branch compares with its parent, and Download and Clone at the end.</dd>
   <dt>Markup</dt><dd><code>repo/ref_line.html</code> (the branch switcher is a menu with <code>ref-panel</code>, whose branch list scrolls), <code>repo/fork_compare.html</code>, and <code>repo/clone.html</code> (alternatives one at a time, each a value to copy).</dd>
-  <dt>Variants</dt><dd>Branch, tag, commit (no commit after the switcher); a fork's branch ahead or behind, with Sync fork; the repository home's Clone alone.</dd>
-  <dt>Accessibility</dt><dd>The switcher's button says what's shown and what it does ("Branch main: switch branch"); the current branch is marked as current.</dd>
+  <dt>Variants</dt><dd>Branch, tag, commit (no commit after the switcher); a fork’s branch ahead or behind, with Sync fork; the repository home’s Clone alone.</dd>
+  <dt>Accessibility</dt><dd>The switcher’s button says what’s shown and what it does (“Branch main: switch branch”); the current branch is marked as current.</dd>
   <dt>Not for</dt><dd>Views of a list (a view menu).</dd>
 </dl>
-{%- call cat::example("A fork's branch, behind its parent.") %}
+{%- call cat::example("A fork’s branch, behind its parent.") %}
 <div class="repo-toolbar">
   <div class="repo-toolbar-start">
     <div class="ref-line text-secondary">Branch
@@ -55,8 +55,8 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>The files and folders of a folder, in a box of its own, folders first; each name is a full-height link with its icon.</dd>
   <dt>Markup</dt><dd><code>div.table-wrap.table-boxed</code> &gt; <code>table.table.file-list</code> with a caption for screen readers.</dd>
-  <dt>Variants</dt><dd>None. An empty folder doesn't exist in Git.</dd>
-  <dt>Accessibility</dt><dd>A table named "Files"; the icon is decorative and the type is a column.</dd>
+  <dt>Variants</dt><dd>None. An empty folder doesn’t exist in Git.</dd>
+  <dt>Accessibility</dt><dd>A table named “Files”; the icon is decorative and the type is a column.</dd>
   <dt>Not for</dt><dd>Changed files (the diff).</dd>
 </dl>
 {%- call cat::example("A folder.") %}
@@ -75,10 +75,10 @@
 
 {%- call cat::entry("code-view", "Code view and blame", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A file's lines with their numbers, highlighted, in a box that scrolls sideways while the numbers stay; a line's number links to it and marks it. Above it the file's links (Raw, Blame, History, Permalink) and its language and length. Blame adds each run of lines' commit: its hash, its summary cut to the column, its author, and when.</dd>
+  <dt>Purpose</dt><dd>A file’s lines with their numbers, highlighted, in a box that scrolls sideways while the numbers stay; a line’s number links to it and marks it. Above it the file’s links (Raw, Blame, History, Permalink) and its language and length. Blame adds each run of lines’ commit: its hash, its summary cut to the column, its author, and when.</dd>
   <dt>Markup</dt><dd><code>p.file-actions</code>, then <code>div.code-wrap</code> &gt; <code>table.code-view.code-table</code>; blame adds <code>blame-table</code>, a <code>td.blame-commit</code> spanning the run, and <code>tr.blame-start</code> on its first line.</dd>
-  <dt>Variants</dt><dd>File; blame; the lines that a search found, with what matches in a <code>mark</code>, a <code>tbody</code> for each place, and a <code>tfoot</code> for what isn't shown; a range diff (<code>pre.range-diff</code>, plain text in the box); too large or binary (a notice with the raw file instead).</dd>
-  <dt>Accessibility</dt><dd>A region named by what it shows; line numbers are row headers; the blame's column headers are there for screen readers.</dd>
+  <dt>Variants</dt><dd>File; blame; the lines that a search found, with what matches in a <code>mark</code>, a <code>tbody</code> for each place, and a <code>tfoot</code> for what isn’t shown; a range diff (<code>pre.range-diff</code>, plain text in the box); too large or binary (a notice with the raw file instead).</dd>
+  <dt>Accessibility</dt><dd>A region named by what it shows; line numbers are row headers; the blame’s column headers are there for screen readers.</dd>
   <dt>Not for</dt><dd>Changes (the diff); commands to copy (a code block).</dd>
 </dl>
 {%- call cat::example("Blame of three lines from two commits.") %}
@@ -120,10 +120,10 @@
 
 {%- call cat::entry("readme", "README", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A folder's README under its files: the file's name as a file heading, outside the box so it isn't read as the file's first line, then the rendered Markdown (or the plain text) in a box.</dd>
+  <dt>Purpose</dt><dd>A folder’s README under its files: the file’s name as a file heading, outside the box so it isn’t read as the file’s first line, then the rendered Markdown (or the plain text) in a box.</dd>
   <dt>Markup</dt><dd><code>section.section.readme</code> &gt; <code>h2.readme-name</code>, then <code>div.readme-body</code> around rendered Markdown.</dd>
   <dt>Variants</dt><dd>Markdown; plain text.</dd>
-  <dt>Accessibility</dt><dd>A section named by the file's name; the Markdown's own headings start below it.</dd>
+  <dt>Accessibility</dt><dd>A section named by the file’s name; the Markdown’s own headings start below it.</dd>
   <dt>Not for</dt><dd>Other files (the code view).</dd>
 </dl>
 {%- call cat::example("A README.") %}
@@ -136,24 +136,24 @@
 
 {%- call cat::entry("diagram", "Diagram", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A Mermaid diagram in a rendered document, drawn by the server: readable when it's large, by zooming or full screen, with its source one click away.</dd>
-  <dt>Markup</dt><dd>Written by the document renderer, not by templates: <code>figure.diagram[data-diagram]</code> &gt; <code>div.diagram-view</code> (a focusable scroll box named by the diagram) with <code>img.diagram-light</code> and <code>img.diagram-dark</code>, then the source in a disclosure (<code>details.disclosure.diagram-source</code>). Scripts add <code>div.diagram-tools</code> above the box and the full-screen dialog. A diagram that can't be drawn is <code>div.diagram-failed</code> &gt; <code>p.diagram-note</code> and the code.</dd>
-  <dt>Variants</dt><dd>Drawn; couldn't be drawn (the note says why).</dd>
-  <dt>Accessibility</dt><dd>The images' text and the box's name come from <code>accTitle</code> and <code>accDescr</code> ("Diagram" without them), and the source is the diagram as text. Zoom out, Zoom in, and Full screen are buttons, and the zoom level is a menu named "Zoom level" (Fit with the level it gives, 50 % to 400 %, and a level between those as an entry of its own); a hidden live region says each new level. On the focused box <kbd>-</kbd>, <kbd>+</kbd>, <kbd>0</kbd> (fit), and <kbd>1</kbd> (100 %) do the same, as do Ctrl and the wheel or a pinch; dragging pans, as do scrolling and the arrow keys. The page's theme shows one image and hides the other.</dd>
-  <dt>Not for</dt><dd>Slath's own graphs (stacks, change graphs, pipelines), which have components of their own; comments, where Mermaid stays code.</dd>
+  <dt>Purpose</dt><dd>A Mermaid diagram in a rendered document, drawn by the server: readable when it’s large, by zooming or full screen, with its source one click away.</dd>
+  <dt>Markup</dt><dd>Written by the document renderer, not by templates: <code>figure.diagram[data-diagram]</code> &gt; <code>div.diagram-view</code> (a focusable scroll box named by the diagram) with <code>img.diagram-light</code> and <code>img.diagram-dark</code>, then the source in a disclosure (<code>details.disclosure.diagram-source</code>). Scripts add <code>div.diagram-tools</code> above the box and the full-screen dialog. A diagram that can’t be drawn is <code>div.diagram-failed</code> &gt; <code>p.diagram-note</code> and the code.</dd>
+  <dt>Variants</dt><dd>Drawn; couldn’t be drawn (the note says why).</dd>
+  <dt>Accessibility</dt><dd>The images’ text and the box’s name come from <code>accTitle</code> and <code>accDescr</code> (“Diagram” without them), and the source is the diagram as text. Zoom out, Zoom in, and Full screen are buttons, and the zoom level is a menu named “Zoom level” (Fit with the level it gives, 50 % to 400 %, and a level between those as an entry of its own); a hidden live region says each new level. On the focused box <kbd>-</kbd>, <kbd>+</kbd>, <kbd>0</kbd> (fit), and <kbd>1</kbd> (100 %) do the same, as do Ctrl and the wheel or a pinch; dragging pans, as do scrolling and the arrow keys. The page’s theme shows one image and hides the other.</dd>
+  <dt>Not for</dt><dd>Slath’s own graphs (stacks, change graphs, pipelines), which have components of their own; comments, where Mermaid stays code.</dd>
 </dl>
-{%- call cat::example("A drawn diagram, then one that couldn't be drawn.") %}
+{%- call cat::example("A drawn diagram, then one that couldn’t be drawn.") %}
 <div class="markdown">{{ diagrams }}</div>
 {%- endcall %}
 {%- endcall %}
 
 {%- call cat::entry("commands", "Commands to copy", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Git or jj commands people copy into a terminal: checking out a merge request, resolving conflicts, a new repository's first push, a bot's commit address. Highlighted as shell code with the code view's colors, so comments, strings, and operators stand apart from what runs.</dd>
+  <dt>Purpose</dt><dd>Git or jj commands people copy into a terminal: checking out a merge request, resolving conflicts, a new repository’s first push, a bot’s commit address. Highlighted as shell code with the code view’s colors, so comments, strings, and operators stand apart from what runs.</dd>
   <dt>Markup</dt><dd><code>m::commands(ctx, id, label, code, copy_label)</code>: <code>div.command-block</code> with a focusable <code>div.code-wrap</code> region named by <code>label</code> around <code>pre &gt; code#id</code>, highlighted on the server as Bash, and <code>button.command-copy</code> in its corner, an icon button whose tooltip is <code>copy_label</code>, shown once scripts run. The code is built on the server: names are quoted for the shell, commands that must stop at the first failure are chained one per line with <code>&amp;&amp; \</code>, and placeholders such as <code>&lt;files&gt;</code> only appear in comments.</dd>
-  <dt>Variants</dt><dd>One per tool inside an alternatives choice (Git, jj), the viewer's tool first; a single block where only Git applies.</dd>
+  <dt>Variants</dt><dd>One per tool inside an alternatives choice (Git, jj), the viewer’s tool first; a single block where only Git applies.</dd>
   <dt>Accessibility</dt><dd>The region is named and reachable by keyboard so long lines scroll; the copy button has its name in words. Highlighting only adds to the text, which is read and copied unchanged.</dd>
-  <dt>Not for</dt><dd>Values to copy that aren't commands, such as tokens, URLs, and passwords (value to copy); code from repositories (code view).</dd>
+  <dt>Not for</dt><dd>Values to copy that aren’t commands, such as tokens, URLs, and passwords (value to copy); code from repositories (code view).</dd>
 </dl>
 {%- call cat::example("Commands that check out a merge request, chained, and steps with a comment.") %}
 {% call m::commands(ctx, "demo-commands-checkout", "Git commands to check out the merge request", "git fetch origin refs/merge-requests/12/head && \\\ngit switch --detach FETCH_HEAD", "Copy the Git commands") %}{% endcall %}
@@ -178,10 +178,10 @@ Closes #12.</pre>
 
 {%- call cat::entry("diff", "Diff", "Stable") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Every diff, rendered by the same code: each file in its frame, each change headed by its first line and the function it's in ("Line 40 in <code>impl Config {</code>", the function in the code face, never Git's raw <code>@@</code> ranges), folded files with their reason, changed characters marked (not by color alone), line numbers fixed while long lines scroll, links (or n and p while the diff has focus) to the previous and next change, and links that show the unchanged lines hidden above, between, and below the changes (in place, or the file alone without JavaScript). On merge requests, each file and each change has a viewed toggle. Side by side only where there's room.</dd>
-  <dt>Markup</dt><dd><code>repo/diff_files.html</code> with the page's diff view.</dd>
-  <dt>Variants</dt><dd>Unified; side by side (wide screens); folded; binary; renamed; with threads; with hidden lines shown; a text such as a change's description compared across versions (<code>pre.commit-body.description-diff</code>, a <code>span</code> per line, <code>diff-del</code> and <code>diff-add</code>, each line starting with a fixed-width <code>span.description-marker</code> (−, +, or empty, hidden from screen readers) and "Removed:" or "Added:" as hidden text).</dd>
-  <dt>Accessibility</dt><dd>A real table with line numbers as row headers, added and removed lines announced as words, and a "skip to the next file" link per file.</dd>
+  <dt>Purpose</dt><dd>Every diff, rendered by the same code: each file in its frame, each change headed by its first line and the function it’s in (“Line 40 in <code>impl Config {</code>”, the function in the code face, never Git’s raw <code>@@</code> ranges), folded files with their reason, changed characters marked (not by color alone), line numbers fixed while long lines scroll, links (or n and p while the diff has focus) to the previous and next change, and links that show the unchanged lines hidden above, between, and below the changes (in place, or the file alone without JavaScript). On merge requests, each file and each change has a viewed toggle. Side by side only where there’s room.</dd>
+  <dt>Markup</dt><dd><code>repo/diff_files.html</code> with the page’s diff view.</dd>
+  <dt>Variants</dt><dd>Unified; side by side (wide screens); folded; binary; renamed; with threads; with hidden lines shown; a text such as a change’s description compared across versions (<code>pre.commit-body.description-diff</code>, a <code>span</code> per line, <code>diff-del</code> and <code>diff-add</code>, each line starting with a fixed-width <code>span.description-marker</code> (−, +, or empty, hidden from screen readers) and “Removed:” or “Added:” as hidden text).</dd>
+  <dt>Accessibility</dt><dd>A real table with line numbers as row headers, added and removed lines announced as words, and a “skip to the next file” link per file.</dd>
   <dt>Not for</dt><dd>Code without a change (a code view).</dd>
 </dl>
 {%- call cat::example("A diff of four files.") %}
@@ -209,7 +209,7 @@ Closes #12.</pre>
     <li>Branches and tags only</li>
     <li><input type="checkbox" checked disabled aria-label="Task"> Redirects are not followed</li>
   </ul>
-  <blockquote><p>Text the person didn't change is saved exactly as it was.</p></blockquote>
+  <blockquote><p>Text the person didn’t change is saved exactly as it was.</p></blockquote>
   <pre><code>git push origin main</code></pre>
 </div>
 {%- endcall %}
@@ -218,9 +218,9 @@ Closes #12.</pre>
 {%- call cat::entry("editor", "Markdown editor", "Stable") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>One field with two modes (rich text and Markdown source) that the person switches between and that is remembered, a Write/Preview switch, a toolbar, and suggestions for people, issues, labels, and milestones.</dd>
-  <dt>Markup</dt><dd><code>slath-editor</code> around the field's <code>textarea</code>, in a wide form.</dd>
+  <dt>Markup</dt><dd><code>slath-editor</code> around the field’s <code>textarea</code>, in a wide form.</dd>
   <dt>Variants</dt><dd>Rich text; source; preview; with a draft restored.</dd>
-  <dt>Accessibility</dt><dd>Never traps the keyboard (Tab leaves it); every tool has a name, a shortcut, and a help dialog. Without scripts it's the plain text field.</dd>
+  <dt>Accessibility</dt><dd>Never traps the keyboard (Tab leaves it); every tool has a name, a shortcut, and a help dialog. Without scripts it’s the plain text field.</dd>
   <dt>Not for</dt><dd>Short single-line text.</dd>
 </dl>
 {%- call cat::example("A comment.") %}

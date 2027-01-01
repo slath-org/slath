@@ -9,16 +9,16 @@
 <div class="page">
 <header class="page-head">
   <div class="page-head-row"><h1>People</h1></div>
-  <p class="page-head-intro">Wherever Slath writes an account's name, its avatar comes right before it, for every name in a line. Text written by people (Markdown, mentions) shows names as written, and Git identities, which anyone can write into a commit, get a neutral person icon.</p>
+  <p class="page-head-intro">Wherever Slath writes an account’s name, its avatar comes right before it, for every name in a line. Text written by people (Markdown, mentions) shows names as written, and Git identities, which anyone can write into a commit, get a neutral person icon.</p>
 </header>
 
 {%- call cat::entry("account", "Account name", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A person's, organization's, or bot's name in status lines, timeline events, headers, list facts, details columns, check reporters, menus, and tables: the avatar, then the name, then the Bot badge for a bot.</dd>
-  <dt>Markup</dt><dd><code>p::account(ctx, name)</code>: one link to the account, also in a list row's facts. <code>p::account(ctx, name, false)</code> only where the name sits inside another link, which can't hold a second one.</dd>
+  <dt>Purpose</dt><dd>A person’s, organization’s, or bot’s name in status lines, timeline events, headers, list facts, details columns, check reporters, menus, and tables: the avatar, then the name, then the Bot badge for a bot.</dd>
+  <dt>Markup</dt><dd><code>p::account(ctx, name)</code>: one link to the account, also in a list row’s facts. <code>p::account(ctx, name, false)</code> only where the name sits inside another link, which can’t hold a second one.</dd>
   <dt>Variants</dt><dd>Linked; inside another link or a summary (plain text); a bot (with its badge); uploaded or generated avatar. An account that no longer exists is <code>p::deleted(ctx, text)</code>. Where a page holds who did something, <code>p::who(ctx, who, start, link)</code> writes any of them, and Slath itself (the merge queue, jobs) or someone unknown (a push no account made) as words.</dd>
-  <dt>Accessibility</dt><dd>The avatar is decorative; the name is text inside the same link, so there's one target and one tab stop.</dd>
-  <dt>Not for</dt><dd>Names in Markdown; Git authors and committers (Git identity); the global bar's own avatar and profile pages (larger avatars).</dd>
+  <dt>Accessibility</dt><dd>The avatar is decorative; the name is text inside the same link, so there’s one target and one tab stop.</dd>
+  <dt>Not for</dt><dd>Names in Markdown; Git authors and committers (Git identity); the global bar’s own avatar and profile pages (larger avatars).</dd>
 </dl>
 {%- call cat::example("Timeline events with several names, a bot, and a deleted account.") %}
 <ul class="plain-list">
@@ -27,7 +27,7 @@
   <li>{% call p::deleted(ctx, "A deleted user") %}{% endcall %} opened this</li>
 </ul>
 {%- endcall %}
-{%- call cat::example("In a list row's facts, linked like everywhere else; and inside another link, as plain text.") %}
+{%- call cat::example("In a list row’s facts, linked like everywhere else; and inside another link, as plain text.") %}
 <div class="stack-inside">
 <p class="item-meta text-secondary">#14 opened 3 hours ago by {% call p::account(ctx, "alice") %}{% endcall %}</p>
 <p><a href="#account">Review requested by {% call p::account(ctx, "alice", false) %}{% endcall %}</a></p>
@@ -38,7 +38,7 @@
 {%- call cat::entry("avatar-upload", "Avatar upload", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Changing the avatar of an account, an organization, or a bot: the avatar as it is now, beside the form that uploads a new one or removes it.</dd>
-  <dt>Markup</dt><dd><code>p::avatar_upload(ctx, name, url, action, has_avatar, fallback, error)</code>: <code>div.profile-avatar</code> &gt; the <code>img</code> (64 px, decorative) and the form, its field labelled "Image", the hint saying what's generated without one ("from your username").</dd>
+  <dt>Markup</dt><dd><code>p::avatar_upload(ctx, name, url, action, has_avatar, fallback, error)</code>: <code>div.profile-avatar</code> &gt; the <code>img</code> (64 px, decorative) and the form, its field labelled “Image”, the hint saying what’s generated without one (“from your username”).</dd>
   <dt>Variants</dt><dd>Generated avatar (no Remove); uploaded avatar.</dd>
   <dt>Accessibility</dt><dd>The image is decorative; the field says what files it takes.</dd>
   <dt>Not for</dt><dd>Showing an avatar next to a name (the account name).</dd>
@@ -56,13 +56,13 @@
 
 {%- call cat::entry("git-identity", "Git identity", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>The author or committer written into a commit. When the commit's email address is a confirmed address of an account (any of its addresses, or its no-reply address), it's that account: the account name with its avatar, and the name as written in the commit in the tooltip, so one person's commits under several addresses all show as their one account. A commit a bot pushed is the bot's: the bot is its committer, and its author unless a person's confirmed address is written there. An address no account has confirmed is shown as written, with a neutral person icon. Who pushed, merged, or applied a suggestion is an account Slath authenticated, said in words.</dd>
-  <dt>Markup</dt><dd><code>p::git_identity(ctx, name, account)</code>: <code>account</code> is the matched account's name, or empty.</dd>
+  <dt>Purpose</dt><dd>The author or committer written into a commit. When the commit’s email address is a confirmed address of an account (any of its addresses, or its no-reply address), it’s that account: the account name with its avatar, and the name as written in the commit in the tooltip, so one person’s commits under several addresses all show as their one account. A commit a bot pushed is the bot’s: the bot is its committer, and its author unless a person’s confirmed address is written there. An address no account has confirmed is shown as written, with a neutral person icon. Who pushed, merged, or applied a suggestion is an account Slath authenticated, said in words.</dd>
+  <dt>Markup</dt><dd><code>p::git_identity(ctx, name, account)</code>: <code>account</code> is the matched account’s name, or empty.</dd>
   <dt>Variants</dt><dd>Matched by address (an account name); pushed by a bot (the bot); unmatched (the person icon and the name as written).</dd>
   <dt>Accessibility</dt><dd>The avatar and the icon are decorative; a matched name links to the account.</dd>
   <dt>Not for</dt><dd>Accounts Slath knows from a session or token (the account name); matching by name or by an unconfirmed address.</dd>
 </dl>
-{%- call cat::example("A commit by an account's address, committed under an address no account has confirmed, pushed by an account; a person's commit a bot rebased and pushed.") %}
+{%- call cat::example("A commit by an account’s address, committed under an address no account has confirmed, pushed by an account; a person’s commit a bot rebased and pushed.") %}
 <p>{% call p::git_identity(ctx, "Alice Example", "alice") %}{% endcall %} authored, {% call p::git_identity(ctx, "Build Server", "") %}{% endcall %} committed <code>a1e62f5c7d</code>, pushed by {% call p::account(ctx, "alice") %}{% endcall %}</p>
 <p>{% call p::git_identity(ctx, "Alice Example", "alice") %}{% endcall %} authored, {% call p::git_identity(ctx, "Rebase Bot", "ci-bot") %}{% endcall %} committed <code>b2f73a6d8e</code></p>
 {%- endcall %}
@@ -70,10 +70,10 @@
 
 {%- call cat::entry("avatar-group", "Avatar group", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>Several accounts in a small space, such as the reviewers in a list row: up to three avatars side by side, then "+N". Every name, also those behind "+N", is in the group's tooltip, after what they are ("Reviewers: alice, bob").</dd>
+  <dt>Purpose</dt><dd>Several accounts in a small space, such as the reviewers in a list row: up to three avatars side by side, then “+N”. Every name, also those behind “+N”, is in the group’s tooltip, after what they are (“Reviewers: alice, bob”).</dd>
   <dt>Markup</dt><dd><code>p::avatar_group(ctx, names, label)</code>; <code>label</code> says what the names are.</dd>
   <dt>Variants</dt><dd>One to three; more than three.</dd>
-  <dt>Accessibility</dt><dd>The tooltip's text is the group's text for screen readers, read once; the avatars and "+N" are hidden from them. The tooltip opens on hover and on a tap; the group isn't a keyboard stop, so the names are also on the page the row opens.</dd>
+  <dt>Accessibility</dt><dd>The tooltip’s text is the group’s text for screen readers, read once; the avatars and “+N” are hidden from them. The tooltip opens on hover and on a tap; the group isn’t a keyboard stop, so the names are also on the page the row opens.</dd>
   <dt>Not for</dt><dd>Lists where the names matter (account names).</dd>
 </dl>
 {%- call cat::example("Two reviewers; five reviewers. Hover or tap a group for the names.") %}
@@ -83,10 +83,10 @@
 {%- call cat::entry("role-ladder", "Role ladder", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Who may do something, at a glance, such as who may create or move the tags of a tag rule: the roles that can push, from write to admin, each filled when it may, then the teams that may too.</dd>
-  <dt>Markup</dt><dd><code>m::role_ladder(ctx, min, teams, words)</code>: <code>min</code> is the least role (<code>write</code>, <code>maintain</code>, <code>admin</code>) or <code>nobody</code>, shown as a lock and "Nobody"; <code>words</code> says the same in a sentence.</dd>
+  <dt>Markup</dt><dd><code>m::role_ladder(ctx, min, teams, words)</code>: <code>min</code> is the least role (<code>write</code>, <code>maintain</code>, <code>admin</code>) or <code>nobody</code>, shown as a lock and “Nobody”; <code>words</code> says the same in a sentence.</dd>
   <dt>Variants</dt><dd>From write; from maintain, with a team; admins only; nobody.</dd>
   <dt>Accessibility</dt><dd>Each step names its role, and filled steps are solid while the others are dashed, so neither color nor fill carries the meaning alone. Screen readers read <code>words</code> instead of the steps.</dd>
-  <dt>Not for</dt><dd>One person's role (a plain word); access lists (a table of members).</dd>
+  <dt>Not for</dt><dd>One person’s role (a plain word); access lists (a table of members).</dd>
 </dl>
 {%- call cat::example("Anyone who can push; maintainers and admins, and acme/release; admins; nobody.") %}
 <div class="stack">
