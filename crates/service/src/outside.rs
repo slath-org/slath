@@ -261,44 +261,6 @@ impl Services {
         Ok(())
     }
 
-    /// Sets whose merge requests from outside the repository takes, and how
-    /// many of one person at once (administrators).
-    pub async fn set_outside_rules(
-        &self,
-        subject: &Subject,
-        a: &RepoAccess,
-        takes: &str,
-        open_max: Option<i64>,
-    ) -> Result<()> {
-        self.authorize(subject, a, Action::RepoSettings)?;
-        let takes = Takes::parse(takes).ok_or_else(|| {
-            let why = "Choose open, triage, or members.";
-            ServiceError::invalid("outside_merge_requests", "invalid", why)
-        })?;
-        let open_max = match open_max {
-            None => None,
-            Some(most) => match i16::try_from(most) {
-                Ok(most @ 1..=100) => Some(most),
-                _ => {
-                    return Err(ServiceError::invalid(
-                        "outside_open_max",
-                        "range",
-                        "Enter a number from 1 to 100, or nothing for no limit.",
-                    ));
-                }
-            },
-        };
-        let rules = Rules { takes, open_max };
-        if Rules::of(&a.repo) == rules {
-            return Ok(());
-        }
-        db::set_rules(&self.pool, a.repo.id, rules).await?;
-        let details = json!({ "merge_requests": takes.as_str(), "open_max": open_max });
-        let target = Target::repo(*a.repo.id.as_uuid());
-        self.audit(subject, "repo.outside", target, details).await;
-        Ok(())
-    }
-
     /// How many merge requests wait for a member's look, for members.
     pub async fn mrs_in_triage(&self, subject: &Subject, a: &RepoAccess) -> Result<i64> {
         if !a.can(subject, Action::MrTriage) {

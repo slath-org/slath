@@ -793,8 +793,8 @@ impl Services {
         Ok(())
     }
 
-    /// Changes a repository's context settings (repository admins).
-    pub async fn set_context_settings(
+    /// Whether context settings can be saved like this.
+    pub fn check_context_settings(
         &self,
         subject: &Subject,
         a: &RepoAccess,
@@ -848,6 +848,17 @@ impl Services {
                 ),
             ));
         }
+        Ok(())
+    }
+
+    /// Changes a repository's context settings (repository admins).
+    pub async fn set_context_settings(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        settings: &slath_db::context_records::Settings<'_>,
+    ) -> Result<()> {
+        self.check_context_settings(subject, a, settings)?;
         slath_db::context_records::set_settings(&self.pool, a.repo.id, settings).await?;
         let mut data = serde_json::Map::new();
         if let Some(d) = settings.detail {

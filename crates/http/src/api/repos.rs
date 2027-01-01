@@ -9,10 +9,12 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use slath_core::authz::{Action, RepoState, Role, Subject, Visibility};
+use slath_db::context_records::Settings as ContextSettings;
 use slath_git::ObjectReader;
 use slath_git::args::RepoPath;
 use slath_git::browse::{self, PathObject, RefKind};
 use slath_git::object::{Blob, EntryKind, ObjectId};
+use slath_service::mr_settings::MrSettings;
 use slath_service::protections::CheckInput;
 use slath_service::repos::{NewRepoInput, RepoAccess};
 use utoipa::{IntoParams, ToSchema};
@@ -298,7 +300,44 @@ where
     Option::<T>::deserialize(d).map(Some)
 }
 
-/// Changes a repository's settings (admins, `repo:write`).
+impl UpdateRepo {
+    /// The settings for merge requests, if it has any.
+    fn mr_settings<'a>(&'a self, r: &'a slath_db::repos::Repo) -> Option<MrSettings<'a>> {
+        let s = MrSettings {
+            stalled_after_days: self.stalled_after_days,
+            review_reminder_days: self.review_reminder_days.clone().map(Ok),
+            change_source_prefix: self.change_source_prefix.as_deref(),
+            ai_disclosure: self.ai_disclosure.as_deref(),
+            // Of these two, one that's left out stays as it is.
+            outside: (self.outside_merge_requests.is_some() || self.outside_open_max.is_some())
+                .then(|| {
+                    let takes = self.outside_merge_requests.as_deref();
+                    let most = self.outside_open_max;
+                    (
+                        takes.unwrap_or(&r.outside_merge_requests),
+                        most.unwrap_or(r.outside_open_max.map(Into::into)),
+                    )
+                }),
+        };
+        (s != MrSettings::default()).then_some(s)
+    }
+
+    /// The settings for work orders and what agents upload, if it has any.
+    fn context_settings(&self) -> Option<ContextSettings<'_>> {
+        let s = ContextSettings {
+            detail: self.context_detail.as_deref(),
+            entire_import: self.context_entire_import,
+            visibility: self.context_visibility.as_deref(),
+            retention_days: self.context_retention_days,
+            work_order_plan: self.work_order_plan.as_deref(),
+            claim_media: self.claim_media.as_deref(),
+        };
+        (s != ContextSettings::default()).then_some(s)
+    }
+}
+
+/// Changes a repository's settings (admins, `repo:write`). If one of the
+/// values is refused, none is saved.
 #[utoipa::path(patch, path = "/api/v1/repos/{ns}/{repo}", tag = "repos", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path)), request_body = UpdateRepo,
     responses((status = 200, body = Repo), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn update_repo(
@@ -312,64 +351,46 @@ pub async fn update_repo(
     // Unarchive before and archive after the other changes: an archived
     // repository refuses every other change.
     let was_archived = a.repo.state == RepoState::Archived;
+    let new_visibility = u.visibility.as_deref().map(visibility).transpose()?;
     if u.archived == Some(false) && was_archived {
         svc.set_repo_archived(&subject, &a, false).await?;
         a = svc
             .repo_access_by_id(&subject, a.repo.id, Action::RepoRead)
             .await?;
     }
+    // All of them are checked before the first is saved.
+    let for_mrs = match u.mr_settings(&a.repo) {
+        Some(s) => Some(svc.check_mr_settings(&subject, &a, s)?),
+        None => None,
+    };
+    let context = u.context_settings();
+    if let Some(s) = &context {
+        svc.check_context_settings(&subject, &a, s)?;
+    }
+    if let Some(v) = new_visibility {
+        svc.check_visibility(&subject, false, &a, v).await?;
+    }
+    if let Some(n) = &u.name {
+        svc.check_new_name(&subject, &a, n).await?;
+    }
     if u.description.is_some() || u.default_branch.is_some() {
-        let d = u
-            .description
-            .or_else(|| a.repo.description.clone())
-            .unwrap_or_default();
-        let b = u
-            .default_branch
-            .unwrap_or_else(|| a.repo.default_branch.clone());
-        svc.update_repo_settings(&subject, &a, &d, &b).await?;
+        let d = u.description.as_deref().or(a.repo.description.as_deref());
+        let b = u.default_branch.as_deref();
+        let b = b.unwrap_or(&a.repo.default_branch);
+        svc.update_repo_settings(&subject, &a, d.unwrap_or_default(), b)
+            .await?;
     }
     if let Some(on) = u.private_reports {
         svc.set_private_reports(&subject, (&ns, &repo), on).await?;
     }
-    if let Some(days) = u.stalled_after_days {
-        svc.set_mr_stalled_after_days(&subject, &a, days).await?;
+    if let Some(s) = for_mrs {
+        svc.save_mr_settings(&subject, &a, s).await?;
     }
-    if let Some(days) = &u.review_reminder_days {
-        svc.set_review_reminder_days(&subject, &a, days).await?;
+    if let Some(s) = &context {
+        svc.set_context_settings(&subject, &a, s).await?;
     }
-    if let Some(prefix) = &u.change_source_prefix {
-        svc.set_change_source_prefix(&subject, &a, prefix).await?;
-    }
-    let context = slath_db::context_records::Settings {
-        detail: u.context_detail.as_deref(),
-        entire_import: u.context_entire_import,
-        visibility: u.context_visibility.as_deref(),
-        retention_days: u.context_retention_days,
-        work_order_plan: u.work_order_plan.as_deref(),
-        claim_media: u.claim_media.as_deref(),
-    };
-    if context.detail.is_some()
-        || context.entire_import.is_some()
-        || context.visibility.is_some()
-        || context.retention_days.is_some()
-        || context.work_order_plan.is_some()
-        || context.claim_media.is_some()
-    {
-        svc.set_context_settings(&subject, &a, &context).await?;
-    }
-    if let Some(v) = &u.ai_disclosure {
-        svc.set_ai_disclosure_setting(&subject, &a, v).await?;
-    }
-    if u.outside_merge_requests.is_some() || u.outside_open_max.is_some() {
-        let takes = u.outside_merge_requests.as_deref();
-        let takes = takes.unwrap_or(&a.repo.outside_merge_requests);
-        let most = u.outside_open_max;
-        let most = most.unwrap_or(a.repo.outside_open_max.map(Into::into));
-        svc.set_outside_rules(&subject, &a, takes, most).await?;
-    }
-    if let Some(v) = &u.visibility {
-        svc.set_repo_visibility(&subject, false, &a, visibility(v)?)
-            .await?;
+    if let Some(v) = new_visibility {
+        svc.set_repo_visibility(&subject, false, &a, v).await?;
     }
     if let Some(n) = &u.name {
         svc.rename_repo(&subject, &a, n).await?;

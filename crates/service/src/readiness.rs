@@ -250,7 +250,7 @@ pub fn group_order(items: &mut [(MergeRequest, Option<Readiness>)]) {
     });
 }
 
-fn stalled_days(days: i64) -> Result<i16> {
+pub(crate) fn stalled_days(days: i64) -> Result<i16> {
     let fits = |d: &i16| (1..=STALLED_AFTER_MAX).contains(d);
     let days = i16::try_from(days).ok().filter(fits);
     days.ok_or_else(|| {
@@ -301,27 +301,6 @@ impl Services {
             counts,
             groups,
         })
-    }
-
-    /// Sets the repository's stalled time (administrators); `None` leaves it
-    /// to the organization, or to the default.
-    pub async fn set_mr_stalled_after_days(
-        &self,
-        subject: &Subject,
-        a: &RepoAccess,
-        days: Option<i64>,
-    ) -> Result<()> {
-        self.authorize(subject, a, Action::RepoSettings)?;
-        let days = days.map(stalled_days).transpose()?;
-        slath_db::repos::set_stalled_after_days(&self.pool, a.repo.id, days).await?;
-        self.audit(
-            subject,
-            "repo.stalled_after",
-            crate::audit::Target::repo(*a.repo.id.as_uuid()),
-            serde_json::json!({ "days": days }),
-        )
-        .await;
-        Ok(())
     }
 
     /// Sets the stalled time of the organization's repositories that have

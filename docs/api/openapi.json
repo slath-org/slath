@@ -4192,7 +4192,7 @@
         "tags": [
           "repos"
         ],
-        "summary": "Changes a repository's settings (admins, `repo:write`).",
+        "summary": "Changes a repository's settings (admins, `repo:write`). If one of the\nvalues is refused, none is saved.",
         "operationId": "update_repo",
         "parameters": [
           {

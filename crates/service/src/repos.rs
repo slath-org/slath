@@ -556,8 +556,8 @@ impl Services {
         Ok(())
     }
 
-    /// Changes visibility (sudo mode for browsers).
-    pub async fn set_repo_visibility(
+    /// Whether the repository can become visible like this.
+    pub async fn check_visibility(
         &self,
         subject: &Subject,
         sudo: bool,
@@ -578,6 +578,18 @@ impl Services {
                 ),
             ));
         }
+        Ok(())
+    }
+
+    /// Changes visibility (sudo mode for browsers).
+    pub async fn set_repo_visibility(
+        &self,
+        subject: &Subject,
+        sudo: bool,
+        a: &RepoAccess,
+        v: Visibility,
+    ) -> Result<()> {
+        self.check_visibility(subject, sudo, a, v).await?;
         slath_db::repos::set_visibility(&self.pool, a.repo.id, v).await?;
         let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
@@ -598,18 +610,17 @@ impl Services {
         Ok(())
     }
 
-    /// Renames within the namespace; the old name keeps redirecting readers.
-    pub async fn rename_repo(
+    /// The name as it's saved, if the repository can have it.
+    pub async fn check_new_name(
         &self,
         subject: &Subject,
         a: &RepoAccess,
         new_name: &str,
-    ) -> Result<String> {
+    ) -> Result<RepoName> {
         self.authorize(subject, a, Action::RepoRename)?;
         let name = RepoName::parse(new_name.trim()).map_err(|e| invalid_name(&e))?;
-        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if !name.as_str().eq_ignore_ascii_case(&a.repo.name)
-            && slath_db::repos::name_in_use(&mut *tx, a.repo.namespace_id, name.as_str()).await?
+            && slath_db::repos::name_in_use(&self.pool, a.repo.namespace_id, name.as_str()).await?
         {
             return Err(ServiceError::invalid(
                 "name",
@@ -617,6 +628,18 @@ impl Services {
                 "A repository with this name already exists.",
             ));
         }
+        Ok(name)
+    }
+
+    /// Renames within the namespace; the old name keeps redirecting readers.
+    pub async fn rename_repo(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        new_name: &str,
+    ) -> Result<String> {
+        let name = self.check_new_name(subject, a, new_name).await?;
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         slath_db::repos::rename(&mut tx, a.repo.id, name.as_str())
             .await
             .map_err(|e| match e {

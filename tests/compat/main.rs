@@ -113,6 +113,7 @@ mod ref_names;
 mod release_pages;
 mod releases;
 mod rendered_docs;
+mod repo_settings;
 mod reserved_refs;
 mod review_after_landing;
 mod review_outcomes;

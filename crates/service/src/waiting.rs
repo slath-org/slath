@@ -16,9 +16,8 @@ use slath_db::merge_requests::MergeRequest;
 use time::OffsetDateTime;
 
 use crate::Services;
-use crate::error::{Result, ServiceError};
+use crate::error::Result;
 use crate::mr_reviews::Requirement;
-use crate::repos::RepoAccess;
 
 /// Most reminder ages a repository may set.
 pub const MAX_AGES: usize = 3;
@@ -228,28 +227,6 @@ impl Services {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "))
-    }
-
-    /// Sets a repository's reminder ages (those who change its
-    /// settings); empty turns reminders off.
-    pub async fn set_review_reminder_days(
-        &self,
-        subject: &Subject,
-        a: &RepoAccess,
-        ages: &[i16],
-    ) -> Result<()> {
-        self.authorize(subject, a, Action::RepoSettings)?;
-        check_ages(ages)
-            .map_err(|e| ServiceError::invalid("review_reminder_days", "invalid", e))?;
-        slath_db::waiting::set_days(&self.pool, a.repo.id, ages).await?;
-        self.audit(
-            subject,
-            "repo.review_reminders",
-            crate::audit::Target::repo(*a.repo.id.as_uuid()),
-            serde_json::json!({ "days": ages }),
-        )
-        .await;
-        Ok(())
     }
 }
 

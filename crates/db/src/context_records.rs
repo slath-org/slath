@@ -254,7 +254,7 @@ pub async fn owns_uploader(
 }
 
 /// The context settings to change; `None` keeps one.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Settings<'a> {
     pub detail: Option<&'a str>,
     pub entire_import: Option<bool>,

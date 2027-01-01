@@ -10,6 +10,7 @@ use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::{Action, RepoState, Role, Subject, Visibility};
 use slath_core::config::ScanMode;
+use slath_service::mr_settings::MrSettings;
 use slath_service::releases::release_path;
 use slath_service::repos::{NewRepoInput, RepoAccess};
 use slath_service::{FieldError, ServiceError};
@@ -873,43 +874,49 @@ async fn save_merge_request_settings(
     Form(f): Form<MergeRequestSettingsForm>,
 ) -> Result<Response, AppError> {
     let a = settings_access(&state, &s.subject, &ns, &repo).await?;
-    let days = number_from(&f.stalled_after_days);
     let svc = &state.services;
-    let saved = match svc.set_mr_stalled_after_days(&s.subject, &a, days).await {
-        Ok(()) => match &f.change_source_prefix {
-            Some(p) => svc.set_change_source_prefix(&s.subject, &a, p).await,
-            None => Ok(()),
-        },
-        Err(e) => Err(e),
+    let settings = MrSettings {
+        stalled_after_days: Some(number_from(&f.stalled_after_days)),
+        review_reminder_days: f
+            .review_reminder_days
+            .as_deref()
+            .map(slath_service::waiting::parse_ages),
+        change_source_prefix: f.change_source_prefix.as_deref(),
+        ai_disclosure: f.ai_disclosure.as_deref(),
+        outside: f
+            .outside_merge_requests
+            .as_deref()
+            .map(|takes| (takes, number_from(&f.outside_open_max))),
     };
-    let saved = match (saved, &f.ai_disclosure) {
-        (Ok(()), Some(v)) => svc.set_ai_disclosure_setting(&s.subject, &a, v).await,
-        (r, _) => r,
-    };
-    let saved = match (saved, &f.outside_merge_requests) {
-        (Ok(()), Some(takes)) => {
-            let most = number_from(&f.outside_open_max);
-            svc.set_outside_rules(&s.subject, &a, takes, most).await
+    let errors = match svc.check_mr_settings(&s.subject, &a, settings) {
+        Ok(checked) => {
+            svc.save_mr_settings(&s.subject, &a, checked).await?;
+            let saved = repo_url(&a, "/settings/general?status=merge-requests");
+            return Ok(Redirect::to(&saved).into_response());
         }
-        (r, _) => r,
+        Err(ServiceError::Invalid(errors)) => errors,
+        Err(ServiceError::Forbidden) => return Err(AppError::not_found()),
+        Err(e) => return Err(e.into()),
     };
-    let saved = match (saved, &f.review_reminder_days) {
-        (Ok(()), Some(text)) => match slath_service::waiting::parse_ages(text) {
-            Ok(days) => svc.set_review_reminder_days(&s.subject, &a, &days).await,
-            Err(e) => Err(slath_service::ServiceError::invalid(
-                "review_reminder_days",
-                "invalid",
-                e,
-            )),
-        },
-        (r, _) => r,
-    };
-    match saved {
-        Ok(()) => Ok(
-            Redirect::to(&repo_url(&a, "/settings/general?status=merge-requests")).into_response(),
-        ),
-        Err(e) => invalid_page(&state, &a, &s.subject, ctx, e).await,
+    // With what was entered, so that only the mistakes have to be corrected.
+    let header = RepoHeader::load(&state, &a, &s.subject, "settings").await;
+    let more = MoreSettings::load(&state, &a).await?;
+    let mut page = general_page(header, &a, ctx, more, None, errors);
+    page.stalled_after_days = f.stalled_after_days;
+    for (shown, entered) in [
+        (&mut page.review_reminder_days, f.review_reminder_days),
+        (&mut page.change_source_prefix, f.change_source_prefix),
+        (&mut page.ai_disclosure, f.ai_disclosure),
+        (&mut page.outside_merge_requests, f.outside_merge_requests),
+    ] {
+        if let Some(entered) = entered {
+            *shown = entered;
+        }
     }
+    page.outside_open_max = f.outside_open_max;
+    let mut res = render(&page);
+    *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+    Ok(res)
 }
 
 #[derive(Deserialize)]

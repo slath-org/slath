@@ -93,6 +93,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- If one of a repository’s settings for merge requests is refused, none of them is saved, and the page shows what you entered.
+- A request to the API that changes several settings of a repository saves none of them if one is refused.
 - A search for a phrase also works with curly quotes, which phones type by themselves.
 - The API reference shows code in its summaries as code, not with backticks around it.
 - The guide for installing without containers asked for a newer system than necessary: Ubuntu 24.04 and RHEL 10 are enough for the program `slath`.

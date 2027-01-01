@@ -400,33 +400,6 @@ impl Services {
             .ok_or(ServiceError::NotFound)
     }
 
-    /// Sets which merge requests need a disclosure (administrators):
-    /// `optional`, `outside`, or `everyone`. Audited.
-    pub async fn set_ai_disclosure_setting(
-        &self,
-        subject: &Subject,
-        a: &crate::repos::RepoAccess,
-        value: &str,
-    ) -> Result<()> {
-        self.authorize(subject, a, slath_core::authz::Action::RepoSettings)?;
-        let Some(value) = DISCLOSURE_SETTINGS.iter().find(|v| **v == value) else {
-            return Err(ServiceError::invalid(
-                "ai_disclosure",
-                "invalid",
-                "Choose optional, outside, or everyone.",
-            ));
-        };
-        slath_db::ai_disclosures::set_setting(&self.pool, a.repo.id, value).await?;
-        self.audit(
-            subject,
-            "repo.ai_disclosure",
-            crate::audit::Target::repo(*a.repo.id.as_uuid()),
-            serde_json::json!({ "ai_disclosure": value }),
-        )
-        .await;
-        Ok(())
-    }
-
     /// The repository's disclosure setting.
     pub async fn ai_disclosure_setting(&self, a: &crate::repos::RepoAccess) -> Result<String> {
         Ok(slath_db::ai_disclosures::setting(&self.pool, a.repo.id).await?)
