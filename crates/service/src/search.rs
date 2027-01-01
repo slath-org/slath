@@ -73,6 +73,12 @@ fn clean(q: &str) -> String {
         .collect()
 }
 
+/// Phones and word processors turn the quotes around a phrase into curly ones,
+/// which PostgreSQL would ignore.
+fn plain_quotes(q: &str) -> String {
+    q.replace(['“', '”', '„', '«', '»'], "\"")
+}
+
 impl Services {
     /// Issues matching `q` that the subject can read, best first. With
     /// `repo`, only that repository (which must be readable).
@@ -84,7 +90,7 @@ impl Services {
         offset: i64,
         limit: i64,
     ) -> Result<Vec<IssueHit>> {
-        let q = clean(q);
+        let q = plain_quotes(&clean(q));
         let repo_id = match repo {
             Some((ns, name)) => Some(
                 self.repo_access(subject, ns, name, Action::RepoRead)

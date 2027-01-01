@@ -82,6 +82,7 @@ mod import;
 mod instructions;
 mod inventory;
 mod involvement;
+mod issue_search;
 mod iteration;
 mod jj;
 mod jj_conflicts;
