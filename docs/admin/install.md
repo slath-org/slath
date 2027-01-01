@@ -6,8 +6,8 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Installing Slath
 
 Slath is a single program, `slath`. It needs PostgreSQL 15 or newer, Git, and
-OpenSSH for access over SSH. Until version 1.0, Slath requires the newest
-stable release of Git, and `slath config check` tells you if yours is too old.
+OpenSSH for access over SSH. Git has to be 2.56.1 or newer, and
+`slath config check` tells you if yours is too old.
 
 There are two supported ways to run it: in containers with
 [Docker Compose](#docker-compose) or [Podman](#podman), or directly on a
@@ -17,8 +17,9 @@ You don’t need a powerful machine for this. For one person or a small team, an
 older computer with Linux and a 64-bit processor is enough, for example a Mac
 with an Intel processor. Our example server with 67 small repositories uses
 about 150 MB of memory, including its database, while nobody works on it.
-You’ll need more for more people and larger repositories. CI jobs need [another
-machine](../ci/runner-setup.md).
+You’ll need more for more people and larger repositories. CI jobs run on a
+[runner](../ci/runner-setup.md). If it only runs code of people you trust, it
+can share the machine with Slath.
 
 ## Docker Compose
 
@@ -32,6 +33,7 @@ permissions](#users-and-permissions).
 1. Download the four files of the release that you want to install. If you’d
    like to check their signature, use the `slath-compose-<version>.tar.gz` from
    the release instead, as described in [Verifying a release](verify.md).
+   You’ll find them in its folder `compose`.
 
    ```sh
    mkdir slath && cd slath
@@ -125,7 +127,8 @@ clients have to trust its root certificate, which you can print with
 `docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt`.
 With `SLATH_TLS=files`, you can use your own certificate. Put `cert.pem` and
 `key.pem` into `./certs`, or set `SLATH_CERTS_DIR` to a different folder.
-`slath doctor` warns you before a certificate expires.
+`slath doctor` warns you before a certificate of a public authority expires,
+but not before one that you’ve made yourself does.
 
 Caddy has a fixed address in the Compose network. Slath trusts only this
 address to report where a request really comes from (`X-Forwarded-For`). If
@@ -290,7 +293,9 @@ There are a few differences you should know about:
   make this permanent in `/etc/sysctl.d/`. Or you can use a reverse proxy that
   runs on the machine itself.
 - You can leave SELinux in enforcing mode, because the Compose file labels the
-  files that it mounts (`Caddyfile` and `postgres-init.sh`).
+  files that it mounts (`Caddyfile` and `postgres-init.sh`). Only the folder
+  with your own certificates is left as it is. If you use `SLATH_TLS=files`,
+  label it yourself with `chcon -Rt container_file_t certs`.
 - The containers run as separate users inside your user namespace, and their
   volumes are in `~/.local/share/containers/storage/`. Please don’t copy this
   folder while Slath is running. [Backup](backup.md) describes how to back up
@@ -309,6 +314,15 @@ On a Linux machine with systemd, `slath setup` does most of the work for you.
    start PostgreSQL. Slath also needs the contrib modules of PostgreSQL. On
    RHEL-based systems, they’re in the package `postgresql-contrib`.
 
+   Look at `git --version` now. Many distributions still come with a Git that’s
+   older than 2.56.1, and then the setup stops in step 3. On Ubuntu, you get a
+   new one from the [PPA of the Git
+   maintainers](https://launchpad.net/~git-core/+archive/ubuntu/ppa). Anywhere
+   else, you can [build
+   it](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git) and
+   install it into `/usr/local`. The setup takes `/usr/local/bin/git` if it’s
+   there, and otherwise the one of your distribution.
+
 2. Download the binary for your machine from the release and [verify its
    signature](verify.md). It needs glibc 2.39 or newer, which comes with Debian
    13, Ubuntu 24.04, RHEL 10, Fedora 40, and later versions. Then install it as
@@ -325,7 +339,7 @@ On a Linux machine with systemd, `slath setup` does most of the work for you.
    `(cd web && npm ci && npm run build) && cargo build --release --locked -p slath`.
    The [development setup](../dev/setup.md) lists what you need for this.
 
-3. Look at what the setup would do, and then run it:
+3. Look at what the setup would do, and then run it as root:
 
    ```sh
    slath setup --check --public-url https://git.example.org
@@ -369,8 +383,9 @@ On a Linux machine with systemd, `slath setup` does most of the work for you.
 If your machine already has a `git` user for something else, you have to set up
 Slath by hand and choose another name. The files that the setup writes are in
 `deploy/systemd/` and `deploy/sshd/slath.conf` in the source. Use your name in
-`storage.socket_group`, in the service’s `SupplementaryGroups=`, and in the
-drop-in file for sshd.
+`sysusers-slath.conf`, in the service’s `SupplementaryGroups=`, and in the
+drop-in file for sshd, and in the configuration in `storage.socket_group` and
+in `git.ssh_user`, which is the name that the pages show in clone addresses.
 
 ## Users and permissions
 

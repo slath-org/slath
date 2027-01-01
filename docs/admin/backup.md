@@ -42,7 +42,7 @@ restore, there are none.
 **The master key is never part of a backup, either.** Please back up the file
 from `secrets.master_key_file` (or `<data_dir>/instance.key`) separately, and
 keep it apart from the backups. If you lose it, a restored instance can’t
-decrypt the stored secrets, and it signs everyone out.
+decrypt the stored secrets.
 
 Slath removes the passwords from the copy of your configuration. If you want to
 keep them, use `--include-secrets`, but only if you store the backup as safely

@@ -79,6 +79,6 @@ cosign verify-blob-attestation --new-bundle-format \
 
 ## Checksums
 
-`SHA256SUMS` contains the checksums of all published files, and it’s signed as
-well. Once you’ve verified it, you can check the files that you’ve downloaded
-with `sha256sum -c --ignore-missing SHA256SUMS`.
+`SHA256SUMS` contains the checksums of all files that you can install, and it’s
+signed as well. Once you’ve verified it, you can check the files that you’ve
+downloaded with `sha256sum -c --ignore-missing SHA256SUMS`.

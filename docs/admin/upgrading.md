@@ -176,6 +176,8 @@ psql -d slath -c 'REINDEX INDEX CONCURRENTLY repositories_name_trgm' \
   -c 'REINDEX INDEX CONCURRENTLY merge_requests_search'
 ```
 
+From Slath 0.5.0 on, there’s one more, `merge_queue_candidates_mrs`.
+
 With Compose, use `docker compose exec postgres psql -U slath -d slath -c …`.
 
 ### Slath’s role in the database
@@ -270,11 +272,10 @@ you have to rename those yourself.
 
 ### 0.4.0
 
-- **Git 2.56.1 or newer.** Until version 1.0, Slath requires the newest stable
-  release of Git, and `slath serve` refuses to start with an older one. The
-  container image already contains the right version. If you’ve installed Slath
-  in a different way, please update Git first. `slath upgrade --check` tells
-  you which version you have.
+- **Git 2.56.1 or newer.** `slath serve` refuses to start with an older one.
+  The container image already contains the right version. If you’ve installed
+  Slath in a different way, please update Git first. `slath upgrade --check`
+  tells you which version you have.
 - **Bots of an organization with one owner count as that owner’s.** The
   statuses of a required check never count if they come from the author of the
   merge request or from one of the author’s bots. This now also applies to bots

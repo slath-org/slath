@@ -207,7 +207,7 @@ for a scan only grows linearly with the length of the text.
 
 | Rule | Tier | Finds |
 |---|---|---|
-| `slath-token` | block | Slath’s own tokens (`slath_pat_`, `slath_bot_`, `slath_tsk_`, `slath_rnr_`), exactly, by prefix and checksum |
+| `slath-token` | block | Slath’s own tokens (`slath_pat_`, `slath_bot_`, `slath_tsk_`, `slath_rnr_`, `slath_reg_`, `slath_job_`, `slath_idt_`), exactly, by prefix and checksum |
 | `private-key` | block | PEM private key blocks with key material (RSA, DSA, EC, OpenSSH, PGP, PKCS #8); findings name the key type, such as “OpenSSH private key” |
 | `github-token` | block | GitHub tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`) |
 | `github-fine-grained-token` | block | GitHub fine-grained tokens (`github_pat_`) |

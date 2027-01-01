@@ -52,13 +52,14 @@ on, they go into the latest two minor releases.
 ## Scope
 
 In scope is everything in this repository: the `slath` server and its helper
-subcommands, the web UI, the API, Git access over HTTP and SSH, the shipped
-`sshd` and deployment configuration, and the documented defaults.
+subcommands, the web UI, the API, Git access over HTTP and SSH, the CI runner
+`slath-runner`, the shipped `sshd` and deployment configuration, and the
+documented defaults.
 
 Out of scope:
 
 - Vulnerabilities in third-party software Slath uses, such as Git, OpenSSH,
-  PostgreSQL, or the CI runner. Please report those upstream. Tell us too if
+  PostgreSQL, Podman, or Docker. Please report those upstream. Tell us too if
   Slath’s use of it makes the problem worse.
 - Untrusted code running in a CI job on a container runner the operator has
   configured to accept such jobs. Slath documents that containers aren’t an

@@ -20,8 +20,8 @@ account:
   address. The person then has to use this address, and it counts as confirmed.
   If you’ve set up email, Slath sends them the link.
 - With `open`, anyone can register on the sign-in page. If you’ve set up email,
-  new accounts have to confirm their address before they can create
-  repositories or organizations.
+  new accounts have to confirm their address before they can create anything,
+  such as repositories, issues, or comments.
 
 Slath allows 5 registrations per IP address within 15 minutes.
 
@@ -41,9 +41,10 @@ password again for a sensitive action, or resets it by email.
 ## Email addresses and password resets
 
 If you’ve set up [email](email.md), each new account gets a link to confirm its
-address, which is valid for 48 hours. People can change their address under
-**Settings → Profile**. The new address stays unconfirmed until they’ve used
-its link, and Slath tells the old address about the change.
+address, which is valid for 48 hours. People can add more addresses and choose
+the primary one under **Settings → Email addresses**. A new address only counts
+once they’ve used its link, and if another one becomes the primary address,
+Slath tells the old one.
 
 If someone has forgotten their password, they can select **Forgot your
 password?** on the sign-in page, and Slath sends a link to their confirmed
@@ -146,7 +147,7 @@ if a provider has both `allow_registration` and `open_to_anyone`.
 People can then report issues, merge requests, comments, accounts, and
 repositories to you. They’ll find a flag next to what somebody has written, and
 an entry under “More actions” on the page of an account. If only people you
-know have accounts, Slath doesn’t show any of this.
+know have accounts, they don’t see any of this.
 
 You’ll find the reports under **Administration → Reported content**. The page
 shows the text as it was when it was reported, even if somebody has changed or

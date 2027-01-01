@@ -52,7 +52,6 @@ members = []
 [[bots]]
 name = "acme-agent"
 owner = "acme"                        # a user or an organization
-work_orders_only = true               # its own credentials only read and claim work orders
 
 [[repos]]
 namespace = "acme"
@@ -72,6 +71,10 @@ file = "secrets/bot-token"
 
 Paths are relative to the file. If the file contains a key that Slath doesn’t
 know, you get an error.
+
+If a bot should only work on [work orders](../user/work-orders.md), add
+`work_orders_only = true` to it. Its token can then only read and claim orders,
+so give it `scopes = ["work_orders:claim"]`.
 
 For users, you can set `password_file`. If this file exists, Slath reads the
 password from it. Otherwise, it generates a password and writes it to the file.

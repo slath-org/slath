@@ -106,5 +106,6 @@ ever have to rename or remove one, the upgrade notes say so.
 
 The commands of `slath admin` print `"ok": true` if they’ve worked, and
 otherwise `{"ok": false, "error": "…"}`. With `rotate-key`, `false` can also
-mean that some secrets are still encrypted with the old key. `gen-key` only
-prints the key.
+mean that some secrets are still encrypted with the old key. With
+`background-migrations`, `"ok": true` only means that Slath could list them,
+and the command fails if one of them has. `gen-key` only prints the key.

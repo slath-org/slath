@@ -54,6 +54,15 @@ If you want to replace the master key, follow these steps:
 
    ```sh
    slath admin gen-key --output /etc/slath/master.key.new
+   chown slath:slath /etc/slath/master.key.new
+   ```
+
+   The second command is needed because only root can write to this folder, but
+   the server runs as `slath` and has to read the key. With Docker Compose, put
+   the new key into `/var/lib/slath/` instead, which is where the old one is:
+
+   ```sh
+   docker compose run --rm slath admin gen-key --output /var/lib/slath/master.key.new
    ```
 
 2. Change your configuration. Set `secrets.master_key_file` to the new file,

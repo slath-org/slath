@@ -77,8 +77,8 @@ Website and documentation: <https://slath.org>
   secrets with key rotation, repository maintenance, and Prometheus
   metrics.
 - **Web UI:** built for WCAG 2.2 AA and checked with axe, with light and dark
-  themes; it works with mouse, touch, and keyboard and loads nothing from
-  other sites. Every installation serves its own documentation.
+  themes; it works with mouse, touch, and keyboard, and loads no fonts or
+  scripts from other sites. Every installation serves its own documentation.
 
 Not yet: CI. See the
 [roadmap](https://slath.org) for what comes next.

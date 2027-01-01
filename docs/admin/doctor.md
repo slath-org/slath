@@ -30,7 +30,7 @@ These are the codes and what they check:
 | `config.deprecated` | The configuration has no deprecated keys. `slath config migrate` rewrites them for you |
 | `git.version` | The configured Git exists and is new enough |
 | `storage.writable` | The data directory is writable |
-| `ssh.boundary` | The group of the SSH login can reach the IPC socket and nothing else, which means neither the data directory, nor the master key, nor the file with the database URL |
+| `ssh.boundary` | The group of the SSH login can reach the IPC socket and nothing else, which means neither the data directory, nor the master key, nor the files with the database URL and with passwords |
 | `db.unreachable` | PostgreSQL answers at the configured URL |
 | `keys.unreadable` | The master key and any old keys can be loaded |
 | `check.other` | Anything else that `slath config check` looks at |

@@ -29,8 +29,9 @@ machine. The file with the password should only be readable for the user
 A background job sends the messages. If there’s a temporary problem, it tries
 again with increasing delays, up to 8 times in total. If the problem is
 permanent, for example because the recipient doesn’t exist, it doesn’t try
-again. You’ll find messages that couldn’t be sent as dead jobs under
-**Administration → Health**.
+again. Under **Administration → Health**, you can see how many jobs have failed
+for good, and messages that couldn’t be sent are among them. The server’s log
+says what went wrong.
 
 To check your settings, send yourself a test message:
 
@@ -55,7 +56,7 @@ review](../user/review-rules.md#review-after-landing) and that nobody has
 looked at since.
 
 Reminders are normal notifications, so they appear in the inbox, and people
-also get them by email if they’ve turned that on. You can change how often
+also get them by email unless they’ve turned that off. You can change how often
 Slath checks for them, and how many merge requests it looks at each time:
 
 ```toml

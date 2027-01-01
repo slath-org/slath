@@ -110,7 +110,7 @@ Your contribution is licensed under the license of the files it changes
 | Part | License |
 |---|---|
 | Server, web UI, and crates unless stated otherwise | AGPL-3.0-or-later |
-| Client SDK crates and the runner protocol crate | Apache-2.0 |
+| The CI runner and the crates it shares with the server (`workflow`, `runner-protocol`, `runner`) | Apache-2.0 |
 | Documentation | CC-BY-SA-4.0 |
 
 See [LICENSES/](LICENSES/README.md) for details. New dependencies must have a

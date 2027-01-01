@@ -39,8 +39,7 @@ on the longer side. Only the pixels are kept, so metadata and anything that was
 appended to the file are gone.
 
 Slath serves the logos itself, from `/-/logos/<sha256>.svg` (or `.png`), with a
-content security policy that puts them into a sandbox. Pages never load
-anything from elsewhere.
+content security policy that puts them into a sandbox.
 
 ### Going back
 
