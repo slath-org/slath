@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `slath-runner run`.
 
+use std::fs::{File, TryLockError};
 use std::io::IsTerminal;
 use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
@@ -31,6 +32,7 @@ pub fn run(config: &Path) -> Result<(), String> {
     let identity = Identity::read(&config.state_dir).map_err(|e| e.to_string())?;
     let identity =
         identity.ok_or("this machine isn't a runner yet; run `slath-runner register`")?;
+    let _only_one = only_one(&config.state_dir)?;
     let server = connect(&config, &identity.server)?.with_credential(identity.credential.clone());
     let helper = std::env::current_exe().map_err(|e| format!("where is this program? {e}"))?;
     let (way, containers) = match identity.mode {
@@ -78,6 +80,22 @@ pub fn run(config: &Path) -> Result<(), String> {
         Identity::remove(&config.state_dir).map_err(|e| e.to_string())?;
     }
     result
+}
+
+/// Keeps a second process from working as the same runner. When it starts, a
+/// runner removes what an earlier one left behind, which would be the
+/// containers of the first one's jobs.
+fn only_one(state: &Path) -> Result<File, String> {
+    let path = state.join("running");
+    let shown = |e: std::io::Error| format!("{}: {e}", path.display());
+    let file = File::create(&path).map_err(shown)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => {
+            Err("this runner already works in another process; stop that one first".to_owned())
+        }
+        Err(TryLockError::Error(e)) => Err(shown(e)),
+    }
 }
 
 fn containers(
@@ -146,4 +164,22 @@ fn stop_on_signal(events: Sender<Event>) -> Result<(), String> {
         });
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_runner_works_in_one_process_at_a_time() {
+        let state = tempfile::tempdir().unwrap();
+        let first = only_one(state.path()).unwrap();
+        let second = only_one(state.path()).unwrap_err();
+        assert!(
+            second.contains("already works in another process"),
+            "{second}"
+        );
+        drop(first);
+        only_one(state.path()).unwrap();
+    }
 }

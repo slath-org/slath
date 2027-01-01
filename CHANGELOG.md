@@ -166,6 +166,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A push with a token that can’t push says so and names the scope it needs, and the page for new tokens preselects it.
 - If `slath admin apply` stops with an error, it still prints the passwords and tokens that it has made.
 - All settings in the section `[storage]` are optional now, as the documentation says.
+- A second `slath-runner run` with the same directory is refused. Before, each of the two removed the other’s jobs.
 
 ## [0.4.1] - 2026-12-22
 
