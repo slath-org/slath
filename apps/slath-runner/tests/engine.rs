@@ -652,9 +652,80 @@ fn conf_ci_04_docker_keeps_nothing_of_a_killed_runner() {
     leaves_nothing(Kind::Docker);
 }
 
+/// A job without a container of its own has made files with the engine that
+/// don't belong to the runner's user.
+fn on_the_machine(engine: &str, arguments: &[&str]) -> (TempDir, Way) {
+    let directory = TempDir::new().unwrap();
+    std::fs::create_dir_all(directory.path().join("job/work")).unwrap();
+    let mut command = Command::new(engine);
+    command.args(arguments);
+    command.current_dir(directory.path().join("job/work"));
+    assert!(command.status().unwrap().success());
+    let way = Way::Host {
+        directory: directory.path().to_owned(),
+        helper: PathBuf::new(),
+    };
+    (directory, way)
+}
+
 #[test]
 #[ignore = "needs Podman; run `just test-runner`"]
-fn conf_ci_04_jobs_share_only_the_program() {
+fn conf_ci_04_podman_files_of_other_ids_are_removed() {
+    let outside = TempDir::new().unwrap();
+    std::fs::write(outside.path().join("kept"), "").unwrap();
+    // Podman keeps the mount, as it does with those of killed containers. In
+    // a directory that only Podman can change, it stays until the end.
+    let script = format!(
+        "mkdir -p a/m && touch a/b && mount --bind {} a/m && chmod 700 a && chown 1000:1000 a",
+        outside.path().display()
+    );
+    let (directory, way) = on_the_machine("podman", &["unshare", "sh", "-c", &script]);
+    let job = directory.path().join("job");
+    assert!(
+        std::fs::remove_dir_all(&job).is_err(),
+        "it's hard to remove"
+    );
+    way.clear("job");
+    assert!(!job.exists() && outside.path().join("kept").exists());
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn conf_ci_04_docker_files_of_root_dont_stop_the_runner() {
+    let docker = |directory: &std::path::Path, script: &str| -> Vec<String> {
+        let volume = format!("{}:/job", directory.display());
+        let all = ["run", "--rm", "-v", &volume, SHELL, "sh", "-c", script];
+        all.map(str::to_owned).to_vec()
+    };
+    let (directory, way) = on_the_machine("docker", &["version"]);
+    let make = docker(
+        directory.path(),
+        "mkdir /job/job/work/a && touch /job/job/work/a/b",
+    );
+    assert!(
+        Command::new("docker")
+            .args(make)
+            .status()
+            .unwrap()
+            .success()
+    );
+    std::fs::create_dir(directory.path().join("other")).unwrap();
+    assert_eq!(way.clean(), Ok(()));
+    assert!(!directory.path().join("other").exists());
+    // Only root can do that.
+    let remove = docker(directory.path(), "rm -rf /job/job");
+    assert!(
+        Command::new("docker")
+            .args(remove)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_podman_jobs_share_only_the_program() {
     let runner = Runner::new(Kind::Podman);
     let [first, second] = ["p", "q"].map(|name| format!("{name}{}", std::process::id()));
     let mut job = runner.start(&first);

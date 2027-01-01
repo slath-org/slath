@@ -138,8 +138,12 @@ If the server is down for a while, the runners continue with their jobs and
 report the results when it’s back.
 
 If a runner was killed, it removes any leftover containers, networks, and
-folders the next time it starts. Jobs that it hadn’t started yet go to another
-runner. Jobs that were already running end with an error after 2 minutes.
+folders the next time it starts. If something can’t be removed, it says so in
+its log and goes on. This happens with `--host`, when a job has started Docker
+containers that write files as root. Delete such a folder with root privileges.
+
+Jobs that the runner hadn’t started yet go to another runner. Jobs that were
+already running end with an error after 2 minutes.
 
 If you think that someone has read a runner’s credential, delete the runner on
 its page. This locks it out immediately. Then remove `runner.json` from its

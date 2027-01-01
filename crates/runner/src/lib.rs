@@ -23,6 +23,7 @@ pub mod log;
 pub mod mask;
 pub mod pack;
 pub mod place;
+mod removal;
 pub mod space;
 pub mod state;
 pub mod steps;

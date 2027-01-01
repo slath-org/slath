@@ -693,6 +693,15 @@ fn is_here(name: &str) -> bool {
     found.is_ok_and(|mut found| found.any(|address| UdpSocket::bind(address).is_ok()))
 }
 
+/// Runs a program as Podman without root privileges sees the machine, with
+/// its mounts and as all of its IDs. Returns what it prints if it works.
+pub(crate) fn unshare(program: &[impl AsRef<OsStr>]) -> Option<String> {
+    let mut podman = Command::new("podman");
+    podman.arg("unshare").args(program);
+    let said = output(podman, &[], soon(&AtomicBool::new(false)));
+    said.ok()?.ok()
+}
+
 /// Runs a program and returns what it prints. The inner error is what it
 /// says if it fails.
 pub(crate) fn output(

@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, Read};
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -22,6 +22,7 @@ use crate::engine::{self, Engine, HELPER, INSIDE, Limits, Staged};
 use crate::git::Git;
 use crate::log::Log;
 use crate::place::{self, Place};
+use crate::removal::remove_or_warn;
 use crate::space::{self, Storage};
 use crate::state::{Files, JobState};
 use crate::steps::{self, Machine, Ports, SharedLog, Stop, Work, lock};
@@ -67,14 +68,25 @@ enum Error {
 }
 
 impl Way {
-    /// Removes what a runner that was killed has left.
+    /// Removes what a runner that was killed has left. What can't be removed
+    /// only takes up room, as each job has a directory of its own. So it's no
+    /// reason not to work.
     pub fn clean(&self) -> Result<(), String> {
-        match self {
-            Self::Containers { engine, .. } => engine.remove_leftovers().map_err(|e| e.to_string()),
-            Self::Host { directory, .. } => {
-                remove(directory).map_err(|e| format!("{}: {e}", directory.display()))
+        let directory = match self {
+            Self::Containers { engine, .. } => {
+                return engine.remove_leftovers().map_err(|e| e.to_string());
             }
+            Self::Host { directory, .. } => directory,
+        };
+        let at = |e: io::Error| format!("{}: {e}", directory.display());
+        let entries = match std::fs::read_dir(directory) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            entries => entries.map_err(at)?,
+        };
+        for entry in entries {
+            remove_or_warn(&entry.map_err(at)?.path());
         }
+        Ok(())
     }
 
     /// Whether there's too little room for another job.
@@ -87,14 +99,13 @@ impl Way {
 
     /// Removes what a job has left after [`run`].
     pub fn clear(&self, task: &str) {
-        let result = match self {
-            Self::Containers { engine, .. } => engine.remove(task).map_err(|e| e.to_string()),
-            Self::Host { directory, .. } => {
-                remove(&directory.join(task)).map_err(|e| e.to_string())
+        match self {
+            Self::Containers { engine, .. } => {
+                if let Err(e) = engine.remove(task) {
+                    tracing::warn!(task, "can't remove what the job has left: {e}");
+                }
             }
-        };
-        if let Err(e) = result {
-            tracing::warn!(task, "can't remove what the job has left: {e}");
+            Self::Host { directory, .. } => remove_or_warn(&directory.join(task)),
         }
     }
 }
@@ -505,61 +516,11 @@ fn end(client: &mut Child) -> bool {
     false
 }
 
-/// Removes a directory if it's there, also one in which a job has taken
-/// away the right to change something, as some tools do.
-fn remove(directory: &Path) -> io::Result<()> {
-    let missing = |e: &io::Error| e.kind() == io::ErrorKind::NotFound;
-    match std::fs::remove_dir_all(directory) {
-        Err(e) if missing(&e) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-            make_writable(directory)?;
-            std::fs::remove_dir_all(directory)
-        }
-        result => result,
-    }
-}
-
-fn make_writable(directory: &Path) -> io::Result<()> {
-    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
-    for entry in std::fs::read_dir(directory)? {
-        let entry = entry?;
-        // Not through a link: that could lead out of the directory.
-        if entry.file_type()?.is_dir() {
-            make_writable(&entry.path())?;
-        }
-    }
-    Ok(())
-}
-
 /// Services start before there are any files.
 struct NoFiles;
 
 impl Files for NoFiles {
     fn hash(&self, _: &[String]) -> Result<String, String> {
         Err("`hashFiles` can only be used in steps".to_owned())
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn conf_ci_04_a_directory_without_rights_is_removed() {
-        let outside = tempfile::tempdir().unwrap();
-        std::fs::write(outside.path().join("kept"), "").unwrap();
-        let directory = tempfile::tempdir().unwrap().keep();
-        let inner = directory.join("a/b");
-        std::fs::create_dir_all(&inner).unwrap();
-        std::fs::write(inner.join("c"), "").unwrap();
-        std::os::unix::fs::symlink(outside.path(), directory.join("a/link")).unwrap();
-        for path in [&inner, &directory.join("a")] {
-            let locked = std::fs::Permissions::from_mode(0o500);
-            std::fs::set_permissions(path, locked).unwrap();
-        }
-        remove(&directory).unwrap();
-        assert!(!directory.exists() && outside.path().join("kept").exists());
-        remove(&directory).unwrap();
     }
 }
