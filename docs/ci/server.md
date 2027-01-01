@@ -5,15 +5,15 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # CI on your server
 
-Slath's CI is off by default. Once you switch it on, the server starts the
+Slath’s CI is off by default. Once you switch it on, the server starts the
 workflows of repositories and keeps their results. It never runs any jobs
-itself. That's what [runners](runner-setup.md) are for.
+itself. That’s what [runners](runner-setup.md) are for.
 
 > CI comes with the next release, which this page describes.
 
 ## Switching it on
 
-Add this to the server's `slath.toml` and restart the server:
+Add this to the server’s `slath.toml` and restart the server:
 
 ```toml
 [ci]
@@ -57,23 +57,23 @@ flowchart LR
 ```
 
 All of this is stored in the folder `ci` of the data directory. A single
-repository can take up 7 GiB there, plus its logs. If that's too much for your
+repository can take up 7 GiB there, plus its logs. If that’s too much for your
 disk, reduce the two limits below.
 
 When the artifacts of a repository reach their limit, Slath deletes the oldest
-ones first, but keeps those of runs that haven't ended yet. When the caches
-reach theirs, it deletes the ones that haven't been used for the longest time.
+ones first, but keeps those of runs that haven’t ended yet. When the caches
+reach theirs, it deletes the ones that haven’t been used for the longest time.
 
 ## Settings
 
 All of these settings belong in the section `[ci]`. If Slath finds a setting
-there that it doesn't know, it reports an error.
+there that it doesn’t know, it reports an error.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `enabled` | Switches CI on | `false` |
 | `max_concurrent_per_repo` | Number of jobs of one repository that can run at the same time, on all runners together | 4 |
-| `task_idle_timeout` | If the server hasn't heard from a runner for this long, the runner loses its job. The job goes to another runner if none of its steps has started yet, and fails otherwise | `"120s"` |
+| `task_idle_timeout` | If the server hasn’t heard from a runner for this long, the runner loses its job. The job goes to another runner if none of its steps has started yet, and fails otherwise | `"120s"` |
 | `run_retention_days` | Number of days that runs and their logs are kept | 90 |
 | `max_artifact_bytes_per_repo` | Space for the artifacts of a repository | `"2GiB"` |
 | `artifact_retention_days` | Number of days that artifacts are kept, unless a workflow asks for less | 30 |
@@ -81,7 +81,7 @@ there that it doesn't know, it reports an error.
 | `cache_retention_days` | Number of days after which an unused cache is deleted | 30 |
 | `action_sources` | Namespaces with [actions for everyone](actions.md) | none |
 | `actions` | Repositories of [single actions](actions.md) | none |
-| `script_inputs` | Additional inputs of actions that can't contain expressions, because the action runs them as code | none |
+| `script_inputs` | Additional inputs of actions that can’t contain expressions, because the action runs them as code | none |
 
 If jobs are waiting even though there are free runners, the reason is usually
 `max_concurrent_per_repo`. Set it to the number of jobs that your runners can
@@ -92,7 +92,7 @@ section `[limits]`:
 
 | Setting | What it limits | Default |
 | --- | --- | --- |
-| `ci_log_bytes` | Size of a job's log | `"64MiB"` |
+| `ci_log_bytes` | Size of a job’s log | `"64MiB"` |
 | `ci_artifact_bytes` | Size of an artifact | `"1GiB"` |
 | `ci_artifacts_per_run` | Number of artifacts in a run | 500 |
 | `ci_cache_bytes` | Size of a single cache entry | `"2GiB"` |
@@ -108,4 +108,4 @@ organization can also add runners, secrets, and variables there. Only
 administrators of the server can add runners for all of its repositories.
 
 [Security of CI](security.md) explains whose code gets which secrets, and what
-a runner's machine should be able to reach.
+a runner’s machine should be able to reach.

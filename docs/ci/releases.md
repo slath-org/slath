@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Releasing from CI
 
 A workflow can build your files when you push a tag and publish them as a
-[release](../user/releases.md). You don't need to store a token for this,
+[release](../user/releases.md). You don’t need to store a token for this,
 because the job can use its own if the workflow asks for `contents: write`.
 
 > Running workflows comes with the next release, which this page describes.
@@ -57,16 +57,16 @@ contains a file from someone else.
 If the job fails on the way, the draft is still there. Delete it on its page
 before you run the job again.
 
-If you'd like to look at a release before everyone else can see it, leave out
+If you’d like to look at a release before everyone else can see it, leave out
 the last line and publish the draft on its page.
 
 ## What such a job may do
 
-It's best to give `contents: write` only to the job that publishes, and not to
+It’s best to give `contents: write` only to the job that publishes, and not to
 the whole workflow. Your tests then run without it.
 
 A job can only prepare or publish a release if its code comes from people with
-write access. This isn't possible for
+write access. This isn’t possible for
 [code from outside](security.md#whose-code-runs), or if a bot was involved in
 the run. Such runs can still build and test. No job can withdraw a release.
 That takes a person with the maintain role.
@@ -78,5 +78,5 @@ who that is. The page of the release shows which run has published it.
 ## Actions made for GitHub
 
 Actions that create releases, such as `softprops/action-gh-release`, use
-GitHub's own API and don't work here. Use the step from the workflow above
+GitHub’s own API and don’t work here. Use the step from the workflow above
 instead.

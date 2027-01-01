@@ -6,10 +6,10 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Signing in elsewhere without a password
 
 A job that deploys or signs something needs access to another service. You
-could store a password for it as a secret, but there's a better way: the
+could store a password for it as a secret, but there’s a better way: the
 service can trust your repository directly. The job then shows it a signed
 statement from your Slath server that says which repository, branch, and
-workflow it belongs to. You don't have to store or renew anything, and there's
+workflow it belongs to. You don’t have to store or renew anything, and there’s
 no password that could leak.
 
 > Running workflows comes with the next release, which this page describes.
@@ -18,7 +18,7 @@ no password that could leak.
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 48, "padding": 12}}}%%
 flowchart LR
     accTitle: How a job signs in to another service
-    accDescr: The job asks Slath for an identity and gets a signed one that is valid for five minutes. It shows the identity to the service. The service reads Slath's public keys, compares what the identity says with its rule, and gives the job access.
+    accDescr: The job asks Slath for an identity and gets a signed one that is valid for five minutes. It shows the identity to the service. The service reads Slath’s public keys, compares what the identity says with its rule, and gives the job access.
     classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
 
@@ -41,7 +41,7 @@ information under the same names.
 ## In the workflow
 
 The job needs the permission `id-token: write`. Actions and tools that work with
-GitHub's identities then find everything they need. If you want to do it
+GitHub’s identities then find everything they need. If you want to do it
 yourself, a single request is enough:
 
 ```yaml
@@ -70,7 +70,7 @@ each service, so that none of them can use the identity to sign in to another.
 An identity is valid for five minutes. If a later step needs one, it can simply
 ask again.
 
-The permission `write-all` doesn't include `id-token`, so you always have to
+The permission `write-all` doesn’t include `id-token`, so you always have to
 name it.
 
 ## In the service
@@ -86,11 +86,11 @@ Your service needs to know three things:
 **Always include the branch or tag in the rule.** Everyone who can push to the
 repository can change the workflow on a branch of their own and get an identity
 there, so a rule for the whole repository would let all of them in. A rule for
-`main` only accepts what's on `main`, which is why you should also
+`main` only accepts what’s on `main`, which is why you should also
 [protect that branch](../user/branch-rules.md).
 
 The IDs belong to the owner and the repository. If a name becomes free and
-someone else takes it, they get another ID, and your rule doesn't let them in.
+someone else takes it, they get another ID, and your rule doesn’t let them in.
 You can let a job show you the subject once:
 
 ```yaml
@@ -126,7 +126,7 @@ branch.
 | `trust`, `runner_environment` | Always `trusted` and `self-hosted` |
 
 This means that the service learns the names of your repository, branch, and
-workflow, and who started the run. It doesn't learn anyone's email address.
+workflow, and who started the run. It doesn’t learn anyone’s email address.
 
 ## Which jobs get an identity
 
@@ -138,11 +138,11 @@ job says so at the beginning of its log.
 ## Signing with cosign
 
 With [cosign](https://github.com/sigstore/cosign), a job can sign what it has
-built, and you don't have to look after a signing key. cosign shows the job's
+built, and you don’t have to look after a signing key. cosign shows the job’s
 identity to a service called Fulcio and gets a certificate that is valid for a
 few minutes. The certificate names the workflow, the commit, and the run.
 
-Sigstore's public Fulcio only accepts identities from servers it knows. If you
+Sigstore’s public Fulcio only accepts identities from servers it knows. If you
 run your own Fulcio, you can use this configuration to make it accept those of
 your server:
 
@@ -184,16 +184,16 @@ cosign sign-blob --yes --signing-config signing.json --trusted-root root.json \
 
 You can download the root certificate from Fulcio at `/api/v1/rootCert`. Keep it
 in your repository, because everyone who checks a signature needs it, too. If
-you leave out `--trusted-root`, cosign asks Sigstore's servers for their
+you leave out `--trusted-root`, cosign asks Sigstore’s servers for their
 certificates and rejects yours.
 
 ## What the service must be able to reach
 
-The service reads your server's public keys from
+The service reads your server’s public keys from
 `/.well-known/openid-configuration` and `/.well-known/jwks.json`, over HTTPS. If
 your server can only be reached from your own network, this only works for
 services in the same network.
 
-Slath creates a new key every 90 days and publishes it a day before it's used,
-so you don't have to do anything. If you think that someone else has the keys,
+Slath creates a new key every 90 days and publishes it a day before it’s used,
+so you don’t have to do anything. If you think that someone else has the keys,
 you can [replace them](../admin/secrets.md#keys-for-the-identities-of-ci-jobs).

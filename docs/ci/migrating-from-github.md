@@ -34,13 +34,13 @@ can make some of them for you.
    with commits. Take a look at the changes before you commit them.
 
 3. Copy the actions you use [to your server](actions.md#setting-it-up). You
-   don't need to do this for `actions/checkout`, `actions/cache`,
+   don’t need to do this for `actions/checkout`, `actions/cache`,
    `actions/upload-artifact`, and `actions/download-artifact`, because they are
    built into the runner.
 
 4. Change `runs-on` to labels that your [runners](runner-setup.md) have, and
-   choose an image for each job. GitHub's machines come with lots of tools, but
-   on your runners, a job only has what's in its image.
+   choose an image for each job. GitHub’s machines come with lots of tools, but
+   on your runners, a job only has what’s in its image.
 
 5. Set your secrets and variables under **Settings → CI**. If your jobs sign in
    to another service without a password (`id-token: write`), this service also
@@ -59,7 +59,7 @@ can make some of them for you.
 
 ## Before and after
 
-Here's a small workflow as it looks on GitHub:
+Here’s a small workflow as it looks on GitHub:
 
 ```yaml
 # On GitHub
@@ -96,7 +96,7 @@ jobs:
           BRANCH: ${{ github.head_ref }}
 ```
 
-The image `node:24` already contains Node.js, so you don't need an action to set
+The image `node:24` already contains Node.js, so you don’t need an action to set
 it up. The built-in cache replaces the one in `actions/setup-node`, which only
 works on GitHub.
 
@@ -114,14 +114,14 @@ works on GitHub.
 | `environment` with approvals | A workflow with `workflow_dispatch` that someone starts by hand |
 | Actions that are Docker images | The same program in a `run` step, in a job that uses this image |
 
-You'll find the remaining differences under
+You’ll find the remaining differences under
 [What differs from GitHub](features.md#what-differs-from-github).
-`slath ci lint` also reports everything that Slath doesn't support, together
+`slath ci lint` also reports everything that Slath doesn’t support, together
 with the line.
 
 ## Letting an agent do it
 
 A coding agent can do all of this for you. The commands work without a server,
-print JSON with `--output json`, and fail as long as there's something left to
+print JSON with `--output json`, and fail as long as there’s something left to
 do. Ask the agent to repeat them until `slath ci lint` succeeds, and to give you
 a list of the places where a person has to decide.
