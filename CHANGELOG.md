@@ -127,6 +127,7 @@ CI that runs on your own machines and reads the workflow syntax of GitHub Action
 - If one of a repository’s settings for merge requests is refused, none of them is saved, and the page shows what you entered.
 - A request to the API that changes several settings of a repository saves none of them if one is refused.
 - A search for a phrase also works with curly quotes, which phones type by themselves.
+- If you sign in through a provider and have no password, you confirm sensitive actions by signing in again. Until now, Slath asked for a password.
 - If two administrators remove each other’s rights at the same moment, one of them remains an administrator.
 - The last owner of an organization who can sign in can’t leave it anymore when all other owners are suspended.
 - The API reference shows code in its summaries as code, not with backticks around it.

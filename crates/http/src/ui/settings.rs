@@ -546,12 +546,36 @@ struct SudoPage<'a> {
     needs_code: bool,
     /// The account has passkeys (an alternative to password and code).
     has_passkeys: bool,
+    /// For an account without a password: the providers to sign in with
+    /// again, as `(key, name)`.
+    providers: Option<Vec<(String, String)>>,
 }
 
 #[derive(Deserialize)]
 struct NextQuery {
     next: Option<String>,
     status: Option<String>,
+}
+
+/// The page that asks to confirm a sensitive action.
+async fn sudo_form(
+    state: &AppState,
+    ctx: PageCtx,
+    session: &slath_service::sessions::Session,
+    next: &str,
+    error: Option<&str>,
+) -> Result<Response, AppError> {
+    let services = &state.services;
+    let user = session.user_id();
+    Ok(render(&SudoPage {
+        ctx,
+        next,
+        error,
+        needs_code: services.has_second_factor(user).await?,
+        has_passkeys: services.passkeys_available()
+            && !services.passkey_list(user).await?.is_empty(),
+        providers: services.confirming_providers(session).await?,
+    }))
 }
 
 async fn sudo_page(
@@ -561,21 +585,9 @@ async fn sudo_page(
     Query(q): Query<NextQuery>,
 ) -> Result<Response, AppError> {
     let next = safe_next(q.next.as_deref());
-    let needs_code = state.services.has_second_factor(session.user_id()).await?;
-    let has_passkeys = state.services.passkeys_available()
-        && !state
-            .services
-            .passkey_list(session.user_id())
-            .await?
-            .is_empty();
-    Ok(render(&SudoPage {
-        ctx,
-        next: &next,
-        error: (q.status.as_deref() == Some("passkey-failed"))
-            .then_some("The passkey couldn’t be verified. Try again."),
-        needs_code,
-        has_passkeys,
-    }))
+    let error = (q.status.as_deref() == Some("passkey-failed"))
+        .then_some("The passkey couldn’t be verified. Try again.");
+    sudo_form(&state, ctx, &session, &next, error).await
 }
 
 #[derive(Deserialize)]
@@ -613,20 +625,7 @@ async fn sudo_submit(
         ),
         Err(LoginError::Internal(e)) => return Err(AppError::internal(&e)),
     };
-    let needs_code = state.services.has_second_factor(session.user_id()).await?;
-    let has_passkeys = state.services.passkeys_available()
-        && !state
-            .services
-            .passkey_list(session.user_id())
-            .await?
-            .is_empty();
-    let mut res = render(&SudoPage {
-        ctx,
-        next: &next,
-        error: Some(msg),
-        needs_code,
-        has_passkeys,
-    });
+    let mut res = sudo_form(&state, ctx, &session, &next, Some(msg)).await?;
     *res.status_mut() = status;
     Ok(res)
 }

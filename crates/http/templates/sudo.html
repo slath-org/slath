@@ -1,13 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Confirm your password{% endblock %}
+{% block title %}{% if providers.is_some() %}Confirm that it’s you{% else %}Confirm your password{% endif %}{% endblock %}
 {% block content %}
 <div class="page page-form">
 <header class="page-head">
+{%- if providers.is_some() %}
+  <div class="page-head-row"><h1>Confirm that it’s you</h1></div>
+  <p class="page-head-intro">This action is sensitive, and you don’t have a password. Sign in again to continue; you won’t be asked again for 15 minutes.</p>
+{%- else %}
   <div class="page-head-row"><h1>Confirm your password</h1></div>
   <p class="page-head-intro">This action is sensitive. Confirm your password{% if needs_code %} and a two-factor code{% endif %} to continue; you won’t be asked again for 15 minutes.</p>
+{%- endif %}
 </header>
 {%- let failed = error.is_some() %}
 <div class="stack-groups">
+{%- if let Some(list) = providers %}
+{%- if let Some(e) = error %}
+{%- call msg::error_summary() %}<li>{{ e }}</li>{% endcall %}
+{%- endif %}
+{%- if !list.is_empty() %}
+<div class="stack">
+  {%- for (key, name) in list %}
+  <div class="cluster"><a class="button button-primary" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/login/oidc/{{ key }}?next={{ next|urlencode }}">Sign in with {{ name }}</a></div>
+  {%- endfor %}
+</div>
+{%- endif %}
+{%- else %}
 <form method="post" action="/-/sudo" class="form-layout">
   {%- if let Some(e) = error %}
   {%- call msg::error_summary() %}<li><a href="#password">{{ e }}</a></li>{% endcall %}
@@ -27,6 +44,7 @@
   {%- endif %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Confirm</button>{% endcall %}
 </form>
+{%- endif %}
 {%- if has_passkeys %}
 <form method="post" action="/-/sudo/passkey" data-passkey="/-/sudo/passkey/options" data-passkey-mode="get" hidden>
   <div class="stack">

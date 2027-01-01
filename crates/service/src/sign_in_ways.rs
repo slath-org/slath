@@ -62,6 +62,26 @@ impl Services {
         self.ways_of(&mut conn, session.user_id()).await
     }
 
+    /// The providers, as `(key, display name)`, that confirm a sensitive
+    /// action for an account without a password: signing in again counts.
+    /// `None` if it has a password to confirm with.
+    pub async fn confirming_providers(
+        &self,
+        session: &Session,
+    ) -> Result<Option<Vec<(String, String)>>> {
+        let ways = self.sign_in_ways(session).await?;
+        if ways.password {
+            return Ok(None);
+        }
+        let linked = |issuer: &str| ways.identities.iter().any(|(i, _)| i == issuer);
+        let providers = self.config.auth.oidc.iter().filter(|p| linked(&p.issuer));
+        Ok(Some(
+            providers
+                .map(|p| (p.key.clone(), p.display_name.clone()))
+                .collect(),
+        ))
+    }
+
     async fn ways_of(&self, conn: &mut sqlx::PgConnection, user: UserId) -> Result<SignInWays> {
         let configured = |issuer: &str| self.config.auth.oidc.iter().any(|p| p.issuer == issuer);
         Ok(SignInWays {

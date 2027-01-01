@@ -79,7 +79,8 @@ company, you can link it there, too.
 
 Before you do something that matters, such as adding a key or deleting a
 repository, Slath asks for your password or passkey again. This counts for 15
-minutes.
+minutes. If you sign in through a provider and have no password, you sign in
+there once more instead.
 
 ## Where you’re signed in
 

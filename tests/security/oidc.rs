@@ -324,6 +324,48 @@ fn link_row(e: &Env, issuer: &str, subject: &str) {
     ));
 }
 
+/// Someone without a password confirms a sensitive action by signing in again
+/// through a provider they're linked with, which leads back to where they were.
+#[test]
+fn conf_auth_03_without_a_password_signing_in_again_confirms() {
+    const TOKENS: &str = "/-/settings/tokens";
+    let e = setup("");
+    let mut c = link_alice(&e, "alice-sub");
+    let sudo = format!("/-/sudo?next={TOKENS}");
+    let expire = || e.s.db.execute("UPDATE sessions SET sudo_until = NULL");
+    expire();
+    let page = c.get(&sudo).body;
+    assert!(page.contains("name=\"password\""), "{page}");
+    assert!(!page.contains("/-/login/oidc/"), "{page}");
+
+    e.s.db.execute("UPDATE users SET password_hash = NULL");
+    let page = c.get(&sudo).body;
+    assert!(!page.contains("name=\"password\""), "{page}");
+    let link = format!("/-/login/oidc/mock?next={TOKENS}");
+    assert!(page.contains(&format!("href=\"{link}\"")), "{page}");
+    let new = [("name", "x"), ("expires", "30"), ("scopes", "user:read")];
+    let r = submit(&mut c, TOKENS, TOKENS, &new);
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert!(r.header("location").unwrap().starts_with("/-/sudo"));
+
+    let r = c.get(&link);
+    let (state, nonce) = state_and_nonce(r.header("location").unwrap());
+    let header = json!({"alg": "ES256", "kid": "test-key"});
+    let claims = e.idp.claims("alice-sub", &nonce);
+    e.idp.next_token(e.idp.sign(&header, &claims, false));
+    let r = callback(&mut c, &state);
+    assert_eq!(r.header("location"), Some(TOKENS), "{}", r.body);
+    let r = submit(&mut c, TOKENS, TOKENS, &new);
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert!(r.body.contains("slath_pat_"), "{}", r.body);
+
+    // A provider that the account isn't linked with isn't offered.
+    expire();
+    e.s.db.execute("DELETE FROM oidc_identities");
+    let page = c.get(&sudo).body;
+    assert!(!page.contains("/-/login/oidc/"), "{page}");
+}
+
 /// An account made through a provider has no password, so its last provider
 /// stays until it gets one.
 #[test]
