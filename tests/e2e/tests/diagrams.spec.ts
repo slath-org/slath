@@ -46,7 +46,7 @@ test("conf_git_15_diagrams_show_in_the_page_theme", async ({ page }) => {
   await tapOrClick(page, figure.getByText("Diagram source"));
   await expect(figure.locator("details code")).toContainText("request[Request] --> parse[Parse]");
   // One that can't be drawn says why and shows its code.
-  await expect(page.getByText(/This diagram couldn't be drawn: Mermaid can't read it/)).toBeVisible();
+  await expect(page.getByText(/This diagram couldn’t be drawn: Mermaid can’t read it/)).toBeVisible();
   await expect(page.locator(".diagram-failed code")).toContainText("broken -->");
   await expectAccessible(page);
 });

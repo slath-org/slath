@@ -69,7 +69,7 @@ impl Found {
     fn program(&self, name: &str) -> Result<String, Stopped> {
         let path = within(&self.path, name);
         let path =
-            path.ok_or_else(|| Stopped::why(format!("`{name}` isn't in its repository.")))?;
+            path.ok_or_else(|| Stopped::why(format!("`{name}` isn’t in its repository.")))?;
         Ok(format!("{}/{path}", self.top))
     }
 }
@@ -125,7 +125,7 @@ impl Running<'_> {
             let mover = self.mover(None)?;
             let found = mover.retry(|| Ok(mover.store.find_actions(mover.task, &find)?))?;
             if found.len() != find.actions.len() {
-                return Err(Stopped::why("The server's answer isn't complete."));
+                return Err(Stopped::why("The server’s answer isn’t complete."));
             }
             self.places.extend(find.actions.into_iter().zip(found));
             actions = rest;
@@ -136,7 +136,7 @@ impl Running<'_> {
     /// Reads what an action does, and fetches it if it isn't there.
     fn find(&mut self, source: &Source) -> Result<Found, Stopped> {
         let (top, path, of) = match source {
-            Source::BuiltIn(_) => return Err(Stopped::why("It isn't in a repository.")),
+            Source::BuiltIn(_) => return Err(Stopped::why("It isn’t in a repository.")),
             Source::Local(path) => (self.directory("work"), path, None),
             Source::Remote {
                 repository,
@@ -183,7 +183,7 @@ impl Running<'_> {
         let repository = match self.places.get(&wanted) {
             Some(FoundAction::Repository(repository)) => repository.clone(),
             Some(FoundAction::Problem(why)) => return Err(Stopped::why(why.clone())),
-            None => return Err(Stopped::why("The server doesn't know where it is.")),
+            None => return Err(Stopped::why("The server doesn’t know where it is.")),
         };
         let key = (repository.clone(), commit.to_owned());
         if let Some(there) = self.fetched.get(&key) {
@@ -223,7 +223,7 @@ impl Running<'_> {
                 return Err(Stopped::why(why));
             }
             let text = String::from_utf8(content);
-            let text = text.map_err(|_| Stopped::why(format!("Its `{name}` isn't UTF-8.")))?;
+            let text = text.map_err(|_| Stopped::why(format!("Its `{name}` isn’t UTF-8.")))?;
             let options = Options {
                 script_inputs: self.work.task.script_inputs.clone(),
             };
@@ -441,7 +441,7 @@ impl Running<'_> {
 
 /// The problems of a file, as many as somebody reads.
 fn listed(name: &str, problems: &[Problem]) -> String {
-    let mut text = format!("Its `{name}` can't be used:");
+    let mut text = format!("Its `{name}` can’t be used:");
     for problem in problems.iter().take(10) {
         let _ = write!(text, "\n{name}:{}: {}", problem.at.line, problem.message);
     }

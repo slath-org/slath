@@ -69,10 +69,10 @@ pub fn why_not_variable(name: &str) -> Option<String> {
         || upper.starts_with("SLATH_")
         || upper == "NODE_OPTIONS";
     if is_own {
-        return Some(format!("a step can't set `{name}`"));
+        return Some(format!("a step can’t set `{name}`"));
     }
     (name.contains(['\0', '=']) || name.chars().any(char::is_whitespace))
-        .then(|| "a variable's name can't have spaces or `=`".to_owned())
+        .then(|| "a variable’s name can’t have spaces or `=`".to_owned())
 }
 
 /// The directories of a `$GITHUB_PATH` file. The last one comes first in

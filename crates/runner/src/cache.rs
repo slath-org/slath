@@ -110,7 +110,7 @@ impl Mover<'_> {
         };
         let (found, line) = match self.fetch_best(&find, only_looks) {
             Ok(Some((cache, line))) => (Some(cache), line),
-            Ok(None) => (None, format!("There's no cache for `{}` yet.", wish.key)),
+            Ok(None) => (None, format!("There’s no cache for `{}` yet.", wish.key)),
             Err(e) => (None, or_warning(e)?),
         };
         if found.is_none() && is_required {
@@ -146,7 +146,7 @@ impl Mover<'_> {
         let found = self.retry(|| Ok(self.store.find_cache(self.task, find)?))?;
         let Some(cache) = found else { return Ok(None) };
         if only_looks {
-            let line = format!("There's a cache `{}`: {}", cache.key, size(cache.size));
+            let line = format!("There’s a cache `{}`: {}", cache.key, size(cache.size));
             return Ok(Some((cache, line)));
         }
         let archive = self.archive();
@@ -182,7 +182,7 @@ impl Mover<'_> {
             restore_keys: Vec::new(),
             version: wish.version.clone(),
         };
-        let known = format!("There's a cache `{}` already.", wish.key);
+        let known = format!("There’s a cache `{}` already.", wish.key);
         // Another job may have been faster, and packing takes a while.
         let found = self.retry(|| Ok(self.store.find_cache(self.task, &find)?))?;
         if found.is_some_and(|cache| cache.key == wish.key) {

@@ -125,15 +125,15 @@ fn local_refs_only(value: &str) -> bool {
 
 /// Checks an SVG file; `Err` says what isn't allowed.
 pub fn check_logo(data: &[u8]) -> Result<(), String> {
-    let text = std::str::from_utf8(data).map_err(|_| "The SVG isn't UTF-8 text.".to_owned())?;
+    let text = std::str::from_utf8(data).map_err(|_| "The SVG isn’t UTF-8 text.".to_owned())?;
     if text.contains("<!DOCTYPE") || text.contains("<!ENTITY") {
         return Err("The SVG has a DOCTYPE or entities.".into());
     }
     let doc =
-        roxmltree::Document::parse(text).map_err(|e| format!("The SVG isn't valid XML: {e}."))?;
+        roxmltree::Document::parse(text).map_err(|e| format!("The SVG isn’t valid XML: {e}."))?;
     let root = doc.root_element();
     if root.tag_name().name() != "svg" || root.tag_name().namespace() != Some(SVG_NS) {
-        return Err("The file isn't an SVG image.".into());
+        return Err("The file isn’t an SVG image.".into());
     }
     for node in doc.descendants() {
         if node.is_pi() {
@@ -144,14 +144,14 @@ pub fn check_logo(data: &[u8]) -> Result<(), String> {
         }
         let name = node.tag_name();
         if name.namespace() != Some(SVG_NS) || !ELEMENTS.contains(&name.name()) {
-            return Err(format!("<{}> isn't allowed in a logo.", name.name()));
+            return Err(format!("<{}> isn’t allowed in a logo.", name.name()));
         }
         for a in node.attributes() {
             let (ns, an) = (a.namespace(), a.name());
             let href = an == "href" && (ns.is_none() || ns == Some(XLINK_NS));
             if href {
                 if !a.value().starts_with('#') {
-                    return Err("Links and references to other files aren't allowed.".into());
+                    return Err("Links and references to other files aren’t allowed.".into());
                 }
                 continue;
             }
@@ -163,10 +163,10 @@ pub fn check_logo(data: &[u8]) -> Result<(), String> {
                 continue;
             }
             if ns.is_some() || !ATTRIBUTES.contains(&an) {
-                return Err(format!("The attribute {an} isn't allowed in a logo."));
+                return Err(format!("The attribute {an} isn’t allowed in a logo."));
             }
             if !local_refs_only(a.value()) {
-                return Err("References to other files aren't allowed.".into());
+                return Err("References to other files aren’t allowed.".into());
             }
         }
     }

@@ -210,9 +210,9 @@ fn figure(
             .ok_or_else(|| format!("{path}: the image {url} leaves the documentation"))?;
         let bytes = files
             .get(target.as_str())
-            .ok_or_else(|| format!("{path}: the image {url} doesn't exist"))?;
+            .ok_or_else(|| format!("{path}: the image {url} doesn’t exist"))?;
         let (w, h) = image_size(bytes)
-            .ok_or_else(|| format!("{path}: the image {url} isn't a PNG or WebP file"))?;
+            .ok_or_else(|| format!("{path}: the image {url} isn’t a PNG or WebP file"))?;
         used.insert(target);
         // Screenshots are taken at twice the pixel density.
         Ok((esc(url), w.div_ceil(2), h.div_ceil(2)))
@@ -344,7 +344,7 @@ fn render(
         };
         if is_external(&url) {
             return Err(format!(
-                "{path}: the image {url} isn't a file of the documentation"
+                "{path}: the image {url} isn’t a file of the documentation"
             ));
         }
         let alone = node.parent().is_some_and(|p| {
@@ -375,7 +375,7 @@ fn render(
     let mut diagrams = crate::diagram::Diagrams::new(diagram_options(), text);
     crate::mermaid_placeholders(&arena, root, &mut diagrams);
     if let Some(why) = diagrams.failures().first() {
-        return Err(format!("{path}: a diagram couldn't be drawn: {why}"));
+        return Err(format!("{path}: a diagram couldn’t be drawn: {why}"));
     }
     let mut html = String::new();
     comrak::format_html(root, &opts, &mut html).map_err(|e| format!("{path}: {e}"))?;
@@ -733,7 +733,7 @@ pub fn build(sources: &[Source], theme: &Theme, opts: &Options) -> Result<Site, 
             } else {
                 // A missing document is already a broken link.
                 if known.contains(target.as_str()) {
-                    errors.push(format!("{CONTENTS}: {target} isn't a page"));
+                    errors.push(format!("{CONTENTS}: {target} isn’t a page"));
                 }
                 continue;
             };
@@ -957,7 +957,7 @@ mod tests {
         assert!(page.contains("<summary>Diagram source</summary>"), "{page}");
         assert!(!page.contains("<use href"), "no sprite: {page}");
         assert!(page.contains("A --&gt; B"), "the source stays readable");
-        assert!(!page.contains("couldn't be drawn"), "{page}");
+        assert!(!page.contains("couldn’t be drawn"), "{page}");
         let again = build(&listed(vec![src("dev/flow.md", doc)]), &theme(), &opts()).unwrap();
         assert_eq!(site.files, again.files, "deterministic");
 
@@ -966,7 +966,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.starts_with("dev/bad.md: a diagram couldn't be drawn: ")),
+                .any(|e| e.starts_with("dev/bad.md: a diagram couldn’t be drawn: ")),
             "{errors:?}"
         );
     }
@@ -1142,7 +1142,7 @@ mod tests {
         for needle in [
             "README.md: user/a.md comes before the first section heading",
             "README.md: user/a.html is listed twice",
-            "README.md: cli/x.json isn't a page",
+            "README.md: cli/x.json isn’t a page",
             "README.md: an item links to no page",
             "README.md: user/b.html is missing from the contents",
         ] {
@@ -1196,7 +1196,7 @@ mod tests {
         let cases: [(&str, &str); 7] = [
             (
                 "![A](images/gone-light.webp)",
-                "the image images/gone-light.webp doesn't exist",
+                "the image images/gone-light.webp doesn’t exist",
             ),
             (
                 "![A](images/lone-light.webp)",
@@ -1204,14 +1204,14 @@ mod tests {
             ),
             (
                 "![A](https://example.org/a.webp)",
-                "isn't a file of the documentation",
+                "isn’t a file of the documentation",
             ),
             ("![](images/ok.webp)", "has no alt text"),
             (
                 "Text ![A](images/ok.webp) inline",
                 "must stand in a paragraph of its own",
             ),
-            ("![A](images/text.webp)", "isn't a PNG or WebP file"),
+            ("![A](images/text.webp)", "isn’t a PNG or WebP file"),
             ("![A](../../x.webp)", "leaves the documentation"),
         ];
         for (markdown, needle) in cases {

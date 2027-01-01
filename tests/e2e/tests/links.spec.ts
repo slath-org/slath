@@ -64,7 +64,7 @@ function look(page: Page, html: string): Promise<{ wrong: string[]; links: strin
 
 for (const who of ["anon", "alice", "admin"] as const) {
   test(`every link of ${who} leads to a page with sound markup`, async ({ page }) => {
-    test.skip(test.info().project.name !== "chromium-light-desktop", "the server's answers are the same in every cell");
+    test.skip(test.info().project.name !== "chromium-light-desktop", "the server’s answers are the same in every cell");
     test.setTimeout(180_000);
     if (who !== "anon") await signIn(page, USERS[who]);
     const get = page.request;

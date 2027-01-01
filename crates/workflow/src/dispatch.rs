@@ -46,7 +46,7 @@ pub fn fill_in(
     let is_unknown = |name: &&String| declared.iter().all(|input| input.name != **name);
     problems.extend(given.keys().filter(is_unknown).map(|name| InputProblem {
         name: name.clone(),
-        message: "isn't an input of this workflow".into(),
+        message: "isn’t an input of this workflow".into(),
     }));
     if problems.is_empty() {
         Ok(values)
@@ -128,8 +128,8 @@ mod tests {
                 "b must be `true` or `false`",
                 "n must be a number",
                 "c must be one of: p, q",
-                "T isn't an input of this workflow",
-                "z isn't an input of this workflow",
+                "T isn’t an input of this workflow",
+                "z isn’t an input of this workflow",
             ]
         );
         let with_default = "{t: {required: true, default: x}}";

@@ -278,7 +278,7 @@ fn open(path: &Path, how: OFlags) -> io::Result<File> {
     let how = how | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let file = File::from(rustix::fs::open(path, how, Mode::from_raw_mode(0o666))?);
     if !file.metadata()?.is_file() {
-        return Err(io::Error::other("this isn't a file"));
+        return Err(io::Error::other("this isn’t a file"));
     }
     Ok(file)
 }

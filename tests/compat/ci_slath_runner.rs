@@ -397,7 +397,7 @@ fn conf_ci_02_a_job_goes_on_while_the_server_is_away() {
     w.s.stop();
     std::fs::write(&go, "").unwrap();
     machine.until("the runner notices", || {
-        machine.log().contains("can't be reached")
+        machine.log().contains("can’t be reached")
     });
     w.s.start_again(&slath_tests::server::slath_bin()).unwrap();
     machine.until("the job is reported", || states(&w.s) == "a success");
@@ -752,7 +752,7 @@ fn conf_ci_10_a_later_run_finds_what_an_earlier_one_left() {
     };
     let first = run(&CACHE.replace("KEY", "deps-1"), "success");
     let lines = [
-        "There's no cache for `deps-1` yet.",
+        "There’s no cache for `deps-1` yet.",
         "hit <> from <>",
         "Saved `deps-1`: 2 files",
     ];
@@ -780,7 +780,7 @@ fn conf_ci_10_a_later_run_finds_what_an_earlier_one_left() {
         &format!("{}{steps}", CACHE.replace("KEY", "deps-3")),
         "failure",
     );
-    has(&fourth, &["##[error]There's no cache for `x` yet."]);
+    has(&fourth, &["##[error]There’s no cache for `x` yet."]);
     assert_eq!(keys(), "deps-1 deps-2");
 
     // Nothing to save, and a step that only saves or only looks.
@@ -804,9 +804,9 @@ jobs:
     let lines = [
         "##[warning]The job goes on without the cache: there are no files at its `path`.",
         "Saved `a`: 1 file",
-        "There's a cache `a`: ",
+        "There’s a cache `a`: ",
         "Restored `a`: 1 file",
-        "There's a cache `a` already.",
+        "There’s a cache `a` already.",
     ];
     has(&fifth, &lines);
 }

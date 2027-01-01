@@ -40,10 +40,10 @@ pub struct Server {
 pub enum Error {
     #[error("the address of the server {0}")]
     Address(&'static str),
-    #[error("the certificates in `ca_file` can't be read: {0}")]
+    #[error("the certificates in `ca_file` can’t be read: {0}")]
     Certificates(String),
     /// It may work again later.
-    #[error("the server can't be reached: {0}")]
+    #[error("the server can’t be reached: {0}")]
     Unreachable(String),
     /// The server doesn't know the credential, or not anymore.
     #[error("{0}")]
@@ -295,7 +295,7 @@ fn read<T: DeserializeOwned>(answer: &Response<Body>, text: &str) -> Result<T, E
     check(version.and_then(|v| v.to_str().ok()), Side::Server)?;
     if status.is_success() {
         let parsed = serde_json::from_str(text);
-        return parsed.map_err(|e| Error::Refused(format!("the server's answer is wrong: {e}")));
+        return parsed.map_err(|e| Error::Refused(format!("the server’s answer is wrong: {e}")));
     }
     let problem: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
     let first = &problem["errors"][0]["message"];
@@ -314,7 +314,7 @@ fn read<T: DeserializeOwned>(answer: &Response<Body>, text: &str) -> Result<T, E
 /// server on the same machine.
 fn address(url: &str) -> Result<String, Error> {
     let url = url.trim_end_matches('/');
-    let uri: ureq::http::Uri = url.parse().map_err(|_| Error::Address("isn't valid"))?;
+    let uri: ureq::http::Uri = url.parse().map_err(|_| Error::Address("isn’t valid"))?;
     let host = uri.host().unwrap_or_default();
     let is_here = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
     match uri.scheme_str() {

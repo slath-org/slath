@@ -75,7 +75,7 @@ impl Service {
         let mut services = Vec::new();
         for (key, node) in reader.entries(node, "`services`") {
             if !is_name(&key.name) {
-                let message = format!("`{}` can't be the name of a service", key.name);
+                let message = format!("`{}` can’t be the name of a service", key.name);
                 reader.error(key.at, message);
             }
             let service = Self::read(node, reader);
@@ -99,7 +99,7 @@ impl Service {
                 match Port::parse(text) {
                     Some(port) => ports.push(port),
                     None => {
-                        let message = format!("`{text}` isn't a port; use `5432` or `5432:5432`");
+                        let message = format!("`{text}` isn’t a port; use `5432` or `5432:5432`");
                         reader.error(node.at, message);
                     }
                 }
@@ -133,7 +133,7 @@ fn read_image(node: &Node, reader: &mut Reader) -> Option<Template> {
 }
 
 pub(crate) fn not_an_image(name: &str) -> String {
-    format!("`{name}` isn't the name of an image, such as `debian:13` or `ghcr.io/owner/image:1`")
+    format!("`{name}` isn’t the name of an image, such as `debian:13` or `ghcr.io/owner/image:1`")
 }
 
 impl Port {
@@ -172,14 +172,14 @@ impl Health {
             };
             if !SERVICE_OPTIONS.contains(&name.as_str()) {
                 return Err(format!(
-                    "`{name}` isn't supported; `options` knows only {}",
+                    "`{name}` isn’t supported; `options` knows only {}",
                     SERVICE_OPTIONS.join(", ")
                 ));
             }
             let value = value
                 .or_else(|| words.next())
                 .ok_or_else(|| format!("`{name}` needs a value"))?;
-            let invalid = || format!("`{value}` isn't a valid value for `{name}`");
+            let invalid = || format!("`{value}` isn’t a valid value for `{name}`");
             let time = || duration(&value).map(Some).ok_or_else(invalid);
             match name.as_str() {
                 "--health-interval" => health.interval = time()?,
@@ -278,16 +278,16 @@ mod tests {
     #[test]
     fn conf_ci_05_containers_other_options_are_refused() {
         for (options, problem) in [
-            ("--privileged", "`--privileged` isn't supported"),
-            ("--health-cmd x -v /:/host", "`-v` isn't supported"),
+            ("--privileged", "`--privileged` isn’t supported"),
+            ("--health-cmd x -v /:/host", "`-v` isn’t supported"),
             (
                 "--health-cmd=x --network=host",
-                "`--network` isn't supported",
+                "`--network` isn’t supported",
             ),
             ("--health-cmd", "needs a value"),
             ("--health-retries 3", "needs `--health-cmd`"),
-            ("--health-cmd x --health-retries 0", "isn't a valid value"),
-            ("--health-cmd x --health-interval 5", "isn't a valid value"),
+            ("--health-cmd x --health-retries 0", "isn’t a valid value"),
+            ("--health-cmd x --health-interval 5", "isn’t a valid value"),
             ("--health-cmd 'x", "no closing"),
         ] {
             let error = Health::parse(options).unwrap_err();

@@ -304,7 +304,7 @@ impl Mover<'_> {
         };
         match self.place.run(program, self.until)? {
             Ended::Code(0) => {}
-            Ended::Code(_) => return Err(Stopped::why("The files can't be read or written.")),
+            Ended::Code(_) => return Err(Stopped::why("The files can’t be read or written.")),
             other => return Err(Stopped::Step(other)),
         }
         let (said, _) = self.place.read(&answer(&path), MOST_SAID)?;
@@ -398,7 +398,7 @@ impl<R: Read> Read for Arriving<'_, R> {
             },
         };
         self.trouble = Some(trouble);
-        Err(io::Error::other("there's no more"))
+        Err(io::Error::other("there’s no more"))
     }
 }
 

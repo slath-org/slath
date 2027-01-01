@@ -502,7 +502,7 @@ impl Running<'_> {
         let limits = &self.work.task.limits;
         let most = limits.output_bytes;
         if size as u64 > most {
-            return failed(format!("The job's outputs have more than {most} bytes."));
+            return failed(format!("The job’s outputs have more than {most} bytes."));
         }
         let message = if self.is_late {
             let minutes = limits.seconds.div_ceil(60);
@@ -534,7 +534,7 @@ impl Running<'_> {
                         "actions/cache/restore" => self.restore_cache(this, state, false)?,
                         "actions/cache/save" => self.save_cache(this, state)?,
                         _ => {
-                            let why = "This version of the runner can't run this action yet.";
+                            let why = "This version of the runner can’t run this action yet.";
                             return Err(Stopped::why(why));
                         }
                     };
@@ -600,7 +600,7 @@ impl Running<'_> {
             ended = run("sh", &["-e"])?;
         }
         if let Ended::NotStarted(why) = &mut ended {
-            *why = format!("The step can't be started in `{directory}`: {why}");
+            *why = format!("The step can’t be started in `{directory}`: {why}");
         }
         Ok((Some(ended), self.left(files)?))
     }
@@ -699,7 +699,7 @@ impl Running<'_> {
     pub fn mover(&self, limit: Option<Instant>) -> Result<Mover<'_>, Stopped> {
         let store = self.work.store;
         Ok(Mover {
-            store: store.ok_or_else(|| Stopped::why("There's no place for files."))?,
+            store: store.ok_or_else(|| Stopped::why("There’s no place for files."))?,
             task: &self.work.task.id,
             place: self.work.place,
             helper: &self.work.helper,
@@ -798,7 +798,7 @@ impl Running<'_> {
                 return Ok(Err(why));
             }
             let text = String::from_utf8(content);
-            Ok(text.map_err(|_| format!("`$GITHUB_{file}` isn't UTF-8.")))
+            Ok(text.map_err(|_| format!("`$GITHUB_{file}` isn’t UTF-8.")))
         };
         let outputs = read("OUTPUT", self.work.task.limits.output_bytes)?;
         let env = read("ENV", MOST_ENV)?;
@@ -810,7 +810,7 @@ impl Running<'_> {
             other => other.unwrap_or_default(),
         };
         if !summary.is_empty() {
-            lock(self.work.log).say("Slath doesn't show `$GITHUB_STEP_SUMMARY` yet.");
+            lock(self.work.log).say("Slath doesn’t show `$GITHUB_STEP_SUMMARY` yet.");
         }
         Ok((|| {
             let named = |file: &str, e: String| format!("`$GITHUB_{file}`, {e}");

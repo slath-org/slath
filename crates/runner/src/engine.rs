@@ -94,7 +94,7 @@ pub struct Limits {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("{0} can't be started: {1}")]
+    #[error("{0} can’t be started: {1}")]
     Program(String, io::Error),
     /// In the engine's own words.
     #[error("{0}")]
@@ -105,10 +105,10 @@ pub enum Error {
     Cancelled,
     #[error("the service `{0}` has ended")]
     Ended(String),
-    #[error("`{0}` isn't the name of an image")]
+    #[error("`{0}` isn’t the name of an image")]
     Image(String),
     /// The server checks these, so one of both sides is wrong.
-    #[error("the server sent something that can't be: {0}")]
+    #[error("the server sent something that can’t be: {0}")]
     Refused(String),
     #[error("{0}")]
     Io(#[from] io::Error),
@@ -265,7 +265,7 @@ impl Engine {
         }
         // Docker lets no container make a user namespace. As root, what a
         // job may do for its images would be a right on the machine.
-        Err("jobs can only build images with Podman without root's rights".to_owned())
+        Err("jobs can only build images with Podman without root’s rights".to_owned())
     }
 
     /// Makes an image with nothing in it, without asking any registry.
@@ -466,7 +466,7 @@ impl Engine {
                 return Err(Error::Ended(service.name.clone()));
             }
             if Instant::now() >= give_up {
-                let why = format!("the service `{}` isn't ready: {error}", service.name);
+                let why = format!("the service `{}` isn’t ready: {error}", service.name);
                 return Err(Error::Said(why));
             }
             // Looking more often than asked for starts the job sooner.
@@ -502,7 +502,7 @@ impl Engine {
         let sizes = sizes.lines().map(|size| size.trim().parse::<u64>());
         sizes
             .sum::<Result<_, _>>()
-            .map_err(|_| Error::Said("the engine doesn't know the size of a container".to_owned()))
+            .map_err(|_| Error::Said("the engine doesn’t know the size of a container".to_owned()))
     }
 
     /// The containers of this runner that have a label, too.
@@ -876,7 +876,7 @@ fn env_file(env: &Pairs) -> Result<String, Error> {
             return Err(Error::Refused(why));
         }
         if value.contains(['\n', '\r', '\0']) {
-            let why = format!("a service's variable can't have several lines: `{name}`");
+            let why = format!("a service’s variable can’t have several lines: `{name}`");
             return Err(Error::Said(why));
         }
         text.extend([name, "=", value, "\n"]);

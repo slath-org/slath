@@ -273,7 +273,7 @@ impl<'a> Walk<'a> {
                 let name = entry.map_err(at)?.file_name();
                 let Some(name) = name.to_str() else {
                     let path = path.join(&name);
-                    return Err(format!("{}: its name isn't UTF-8", path.display()));
+                    return Err(format!("{}: its name isn’t UTF-8", path.display()));
                 };
                 parts.push(name.to_owned());
                 self.look(parts)?;
@@ -310,7 +310,7 @@ fn pack(what: (&Path, &str), with_hidden: bool, archive: &Path) -> Result<Packed
     packed.sha256 = hash.as_ref().iter().map(|b| format!("{b:02x}")).collect();
     packed.size = std::fs::metadata(&path).map_err(at)?.len();
     let text = path.to_str();
-    let text = text.ok_or_else(|| format!("{}: its name isn't UTF-8", path.display()))?;
+    let text = text.ok_or_else(|| format!("{}: its name isn’t UTF-8", path.display()))?;
     text.clone_into(&mut packed.path);
     Ok(packed)
 }
@@ -351,7 +351,7 @@ fn unpack(archive: &Path, directory: &Path) -> Result<usize, String> {
         let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
         // Another job made the archive, maybe not with this program.
         let path = entry.enclosed_name().filter(|_| !entry.is_symlink());
-        let path = path.ok_or_else(|| format!("file {} can't be unpacked", index + 1))?;
+        let path = path.ok_or_else(|| format!("file {} can’t be unpacked", index + 1))?;
         let path = directory.join(path);
         let at = |e: io::Error| format!("{}: {e}", path.display());
         if entry.is_dir() {

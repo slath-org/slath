@@ -137,7 +137,7 @@ impl Directive for MermaidDirective {
         if !cx.arguments().is_empty() {
             return Err(DirectiveError::new(
                 rstx::Level::Warning,
-                "Mermaid files aren't read: put the diagram in the directive's content.",
+                "Mermaid files aren’t read: put the diagram in the directive’s content.",
             ));
         }
         let text = cx.content().join("\n");

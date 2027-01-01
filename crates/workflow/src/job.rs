@@ -52,7 +52,7 @@ impl Job {
             reader.error(node.at, "a workflow needs at least one job");
         }
         if entries.len() > MAX_JOBS {
-            let message = format!("a workflow can't have more than {MAX_JOBS} jobs");
+            let message = format!("a workflow can’t have more than {MAX_JOBS} jobs");
             reader.error(node.at, message);
             return Vec::new();
         }
@@ -60,7 +60,7 @@ impl Job {
         for (key, node) in entries {
             if !is_name(&key.name) {
                 let message = format!(
-                    "`{}` can't be a job's ID: use letters, digits, `-`, and `_`, \
+                    "`{}` can’t be a job’s ID: use letters, digits, `-`, and `_`, \
                      starting with a letter or `_`",
                     key.name
                 );
@@ -133,7 +133,7 @@ impl Job {
             start,
             "needs",
             self.needs.iter().map(String::as_str),
-            "this job's `needs` doesn't list that job",
+            "this job’s `needs` doesn’t list that job",
         );
         reader.check_references(
             start,
@@ -146,7 +146,7 @@ impl Job {
                 start,
                 "matrix",
                 names,
-                "this job's `strategy.matrix` has no such name",
+                "this job’s `strategy.matrix` has no such name",
             );
         }
     }
@@ -158,7 +158,7 @@ fn read_labels(fields: Fields, at: Position, reader: &mut Reader) -> Vec<Templat
         return Vec::new();
     };
     if let Content::Map(_) = node.content {
-        let message = "runner groups aren't supported; list the labels a runner must have";
+        let message = "runner groups aren’t supported; list the labels a runner must have";
         reader.error(node.at, message);
         return Vec::new();
     }
@@ -196,7 +196,7 @@ fn check_order(jobs: &[Job], reader: &mut Reader) {
     let ids: HashSet<&str> = jobs.iter().map(|job| job.id.as_str()).collect();
     for job in jobs {
         for id in job.needs.iter().filter(|id| !ids.contains(id.as_str())) {
-            let message = format!("`{}` needs `{id}`, which doesn't exist", job.id);
+            let message = format!("`{}` needs `{id}`, which doesn’t exist", job.id);
             reader.error(job.at, message);
         }
     }

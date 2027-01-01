@@ -344,7 +344,7 @@ impl One<'_> {
         let is_new = engine.pull(image, self.stop.until(self.deadline));
         if is_new.map_err(|e| match e {
             engine::Error::Cancelled => Error::Engine(e),
-            e => Error::Said(format!("the image `{image}` can't be fetched: {e}")),
+            e => Error::Said(format!("the image `{image}` can’t be fetched: {e}")),
         })? {
             let took = start.elapsed().as_secs();
             lock(self.log).say(&format!("Fetched the image {image} in {took} s"));
@@ -404,7 +404,7 @@ impl One<'_> {
     fn on_host(&self, directory: &Path, helper: &Path) -> Result<End, Error> {
         let job = &self.task.job;
         if job.container.is_some() || !job.services.is_empty() {
-            let why = "this runner works without containers, so it can't run a job with \
+            let why = "this runner works without containers, so it can’t run a job with \
                 `container` or `services`";
             return Err(Error::Said(why.to_owned()));
         }
@@ -412,10 +412,10 @@ impl One<'_> {
         private.recursive(true).mode(0o700).create(directory)?;
         let root = directory
             .to_str()
-            .ok_or_else(|| Error::Said("the state directory isn't UTF-8".to_owned()))?;
+            .ok_or_else(|| Error::Said("the state directory isn’t UTF-8".to_owned()))?;
         let program = helper.to_str();
         let program =
-            program.ok_or_else(|| Error::Said("the runner's path isn't UTF-8".to_owned()))?;
+            program.ok_or_else(|| Error::Said("the runner’s path isn’t UTF-8".to_owned()))?;
         let mut command = Command::new(helper);
         command.arg("inside").env_clear().current_dir(directory);
         command.envs(
@@ -475,7 +475,7 @@ fn gone(mut client: Child, errors: JoinHandle<String>) -> Error {
     let errors = errors.join().unwrap_or_default();
     let why = errors.lines().rev().find(|line| !line.trim().is_empty());
     let why = why.unwrap_or("it may have used too much memory");
-    Error::Said(format!("the job's container has ended: {why}"))
+    Error::Said(format!("the job’s container has ended: {why}"))
 }
 
 /// Most images of databases start as root and then change to a user of

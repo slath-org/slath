@@ -58,14 +58,14 @@ pub static WORKFLOW: Place = Place {
     keys: &[
         yes(
             "name",
-            "The name shown for its runs; the file's name if missing",
+            "The name shown for its runs; the file’s name if missing",
         ),
         yes("run-name", "A name for each run, with expressions"),
         yes("on", "What starts it"),
         yes("env", "Variables for every step of every job"),
         yes("defaults", "Settings for every script"),
         yes("permissions", "What the token of every job may do"),
-        yes("concurrency", "Which runs can't run at the same time"),
+        yes("concurrency", "Which runs can’t run at the same time"),
         yes("jobs", "The jobs, by ID"),
     ],
 };
@@ -84,11 +84,11 @@ pub static EVENTS: Place = Place {
         yes("schedule", "At fixed times"),
         no(
             "pull_request_target",
-            "it would run a stranger's changes with this repository's secrets; use `pull_request`",
+            "it would run a stranger’s changes with this repository’s secrets; use `pull_request`",
         ),
         no(
             "workflow_run",
-            "it would give a stranger's run a way to this repository's secrets; \
+            "it would give a stranger’s run a way to this repository’s secrets; \
              put the jobs into one workflow and connect them with `needs`",
         ),
     ],
@@ -111,7 +111,7 @@ pub static MERGE_REQUEST: Place = Place {
     keys: &[
         yes(
             "types",
-            "`opened`, `synchronize`, `reopened` (these three if it's missing), \
+            "`opened`, `synchronize`, `reopened` (these three if it’s missing), \
              `ready_for_review`, `closed`",
         ),
         yes("branches", "Only into these branches"),
@@ -180,7 +180,7 @@ pub static JOB: Place = Place {
         yes("env", "Variables for every step"),
         yes("defaults", "Settings for its scripts"),
         yes("permissions", "What its token may do"),
-        yes("concurrency", "Which jobs can't run at the same time"),
+        yes("concurrency", "Which jobs can’t run at the same time"),
         yes("outputs", "Values for the jobs that need this one"),
         yes("timeout-minutes", "When to stop it"),
         yes(
@@ -224,7 +224,7 @@ pub static STRATEGY: Place = Place {
     ],
 };
 
-const NO_HOST: &str = "a job can't reach the machine it runs on";
+const NO_HOST: &str = "a job can’t reach the machine it runs on";
 
 pub static CONTAINER: Place = Place {
     name: "jobs.<job>.container",
@@ -278,7 +278,7 @@ pub static CONCURRENCY: Place = Place {
     keys: &[
         yes(
             "group",
-            "Of those with the same name, one runs and one waits; case doesn't matter",
+            "Of those with the same name, one runs and one waits; case doesn’t matter",
         ),
         yes(
             "cancel-in-progress",
@@ -301,13 +301,13 @@ pub static PERMISSIONS: Place = Place {
         yes("merge-requests", "The same as `pull-requests`"),
         yes(
             "id-token",
-            "`write` lets the job sign in to other services; `write-all` doesn't include it",
+            "`write` lets the job sign in to other services; `write-all` doesn’t include it",
         ),
         no("checks", "use `statuses`"),
         no("packages", "Slath has no packages"),
         no("pages", "Slath has no pages"),
         no("deployments", "Slath has no deployments"),
-        no("actions", "a job can't control runs"),
+        no("actions", "a job can’t control runs"),
         no("attestations", "attestations come later"),
         no("discussions", "Slath has no discussions"),
         no(
@@ -359,13 +359,13 @@ pub static ACTION_RUNS: Place = Place {
         yes("post-if", "Whether `post` runs"),
         no("pre", "nothing of an action runs before the first step"),
         no("pre-if", "nothing of an action runs before the first step"),
-        no("image", "actions that run as an image aren't supported"),
-        no("args", "actions that run as an image aren't supported"),
+        no("image", "actions that run as an image aren’t supported"),
+        no("args", "actions that run as an image aren’t supported"),
         no(
             "entrypoint",
-            "actions that run as an image aren't supported",
+            "actions that run as an image aren’t supported",
         ),
-        no("env", "actions that run as an image aren't supported"),
+        no("env", "actions that run as an image aren’t supported"),
     ],
 };
 
@@ -385,7 +385,7 @@ static CHECKOUT: Place = Place {
         yes("repository", "`namespace/name`; this repository if missing"),
         yes(
             "ref",
-            "The branch, tag, or commit; the run's commit if missing",
+            "The branch, tag, or commit; the run’s commit if missing",
         ),
         yes("path", "Where to put it in the workspace"),
         yes(
@@ -397,8 +397,8 @@ static CHECKOUT: Place = Place {
             "persist-credentials",
             "Whether later steps can push; `false` if missing",
         ),
-        no("token", "it always uses the job's token"),
-        no("ssh-key", "it always uses the job's token"),
+        no("token", "it always uses the job’s token"),
+        no("ssh-key", "it always uses the job’s token"),
         no("submodules", "fetch them in a step of their own"),
         no("lfs", "fetch them in a step of their own"),
     ],
@@ -411,7 +411,7 @@ const CACHE_FALLBACKS: Key = yes(
     "Beginnings of other names to take instead, one per line",
 );
 const CACHE_REQUIRED: Key = yes("fail-on-cache-miss", "Whether a missing entry is an error");
-const CACHE_LOOKUP: Key = yes("lookup-only", "Only look whether there's an entry");
+const CACHE_LOOKUP: Key = yes("lookup-only", "Only look whether there’s an entry");
 
 static CACHE: Place = Place {
     name: "actions/cache",
@@ -468,6 +468,6 @@ static DOWNLOAD_ARTIFACT: Place = Place {
         yes("merge-multiple", "Whether to put all into one directory"),
         no("run-id", "it takes artifacts only from its own run"),
         no("repository", "it takes artifacts only from its own run"),
-        no("github-token", "it always uses the job's token"),
+        no("github-token", "it always uses the job’s token"),
     ],
 };

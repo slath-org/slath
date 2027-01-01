@@ -113,7 +113,7 @@ pub(super) fn call(function: Function, arguments: &[Value], room: usize) -> Resu
         (Function::ToJson, [value]) => Ok(value.known()?.to_json().into()),
         (Function::FromJson, [text]) => from_json(&text.to_text()),
         _ => Err(Error::evaluation(format!(
-            "{} isn't available here",
+            "{} isn’t available here",
             function.name()
         ))),
     }
@@ -248,7 +248,7 @@ fn from_json(text: &str) -> Result<Value, Error> {
     })?;
     // Like in the file itself: no variable or argument can hold it.
     if has_null_character(&value) {
-        let message = "fromJSON: a text can't contain the null character (`\\u0000`)";
+        let message = "fromJSON: a text can’t contain the null character (`\\u0000`)";
         return Err(Error::evaluation(message));
     }
     Ok(value)

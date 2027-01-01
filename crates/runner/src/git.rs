@@ -71,7 +71,7 @@ impl Git {
 /// What Git says about its version, which shows that it's there.
 pub fn version() -> Result<String, String> {
     let output = Command::new("git").arg("--version").output();
-    let output = output.map_err(|e| format!("Git can't be started: {e}"))?;
+    let output = output.map_err(|e| format!("Git can’t be started: {e}"))?;
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
@@ -231,7 +231,7 @@ impl Run<'_> {
                 return Ok(((*commit).to_owned(), name.clone()));
             }
         }
-        Err(Error::Said(format!("There's no branch or tag `{name}`.")))
+        Err(Error::Said(format!("There’s no branch or tag `{name}`.")))
     }
 
     /// The commit and the name of the default branch.
@@ -261,7 +261,7 @@ fn failed(errors: &str) -> Error {
     let why = lines.clone().find(is_reason);
     let why = why.or_else(|| lines.clone().next_back());
     Error::Said(format!(
-        "Git couldn't do it: {}",
+        "Git couldn’t do it: {}",
         why.unwrap_or("it says nothing")
     ))
 }

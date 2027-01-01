@@ -91,7 +91,7 @@ impl Step {
             let id = reader.text(node, "`id`")?;
             if !is_name(id) {
                 let message = format!(
-                    "`{id}` can't be an `id`: use letters, digits, `-`, and `_`, \
+                    "`{id}` can’t be an `id`: use letters, digits, `-`, and `_`, \
                      starting with a letter or `_`"
                 );
                 reader.error(node.at, message);
@@ -174,7 +174,7 @@ fn read_script(node: &Node, what: &str, reader: &mut Reader) -> Option<String> {
     for (offset, _) in scalar.text.match_indices("${{") {
         let offset = scalar.text[..offset].chars().count();
         let message = format!(
-            "{what} can't contain `${{{{ }}}}`, since the value would run as code; \
+            "{what} can’t contain `${{{{ }}}}`, since the value would run as code; \
              put it into `env` and use the variable, such as \"$NAME\""
         );
         let problem = Problem::error(scalar.position(offset), message);
@@ -191,7 +191,7 @@ impl Shell {
         let shell = Self::named(name);
         if shell.is_none() {
             let message = format!(
-                "`{name}` isn't supported; use `bash` or `sh`, \
+                "`{name}` isn’t supported; use `bash` or `sh`, \
                  and start other interpreters in the script"
             );
             reader.error(node.at, message);
@@ -261,7 +261,7 @@ impl Source {
         }
         if text.starts_with("docker://") {
             return Err(
-                "images as actions aren't supported; set `container` for the job, \
+                "images as actions aren’t supported; set `container` for the job, \
                  or run the program in a script"
                     .into(),
             );

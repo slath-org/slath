@@ -107,7 +107,7 @@ impl Log {
             // The line itself has the secret in it.
             Command::Mask(secret) => {
                 if !self.masker.add([secret.as_str()]) {
-                    self.say("`::add-mask::` can't hide something so short.");
+                    self.say("`::add-mask::` can’t hide something so short.");
                 }
             }
             Command::Debug(_) | Command::Switched => {}

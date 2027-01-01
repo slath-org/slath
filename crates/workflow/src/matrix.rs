@@ -48,7 +48,7 @@ impl Strategy {
         };
         let mut names = exclude.iter().flat_map(|row| row.iter());
         if let Some((name, _)) = names.find(|(name, _)| !is_list(name)) {
-            let message = format!("`exclude` names `{name}`, which `matrix` doesn't have");
+            let message = format!("`exclude` names `{name}`, which `matrix` doesn’t have");
             return Err(problem(message));
         }
 

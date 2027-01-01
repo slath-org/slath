@@ -63,7 +63,7 @@ fn conf_ci_07_the_api_checks_workflows_with_the_instances_settings() {
         let (_, body) = call("pub", Some(&bob), &files(&[("ci.yml", &workflow(&step))]));
         let message = body["files"][0]["problems"][0]["message"].as_str().unwrap();
         assert!(
-            message.contains(&format!("`{input}` can't contain")),
+            message.contains(&format!("`{input}` can’t contain")),
             "{body}"
         );
     }

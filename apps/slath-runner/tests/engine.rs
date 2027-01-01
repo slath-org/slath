@@ -397,7 +397,7 @@ fn has_services(kind: Kind) {
     health.command = "echo no >&2; false".to_owned();
     health.retries = Some(2);
     let error = wait(&service, &health).unwrap_err().to_string();
-    assert!(error.contains("`cache` isn't ready"), "{error}");
+    assert!(error.contains("`cache` isn’t ready"), "{error}");
     service.name = "gone".to_owned();
     service.image = SHELL.to_owned();
     let started = runner.engine.start_service(&task, &service, &env, &LIMITS);
@@ -462,7 +462,7 @@ fn runs_jobs(kind: Kind) {
     let message = end.message.unwrap();
     assert_eq!(end.result, JobResult::Error);
     assert!(
-        message.contains("the image `localhost/no/such:1` can't be fetched: "),
+        message.contains("the image `localhost/no/such:1` can’t be fetched: "),
         "{message}"
     );
 }

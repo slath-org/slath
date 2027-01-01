@@ -255,12 +255,12 @@ impl Store for Local {
     fn download(&self, _task: &str, artifact: &str) -> Result<Box<dyn Read>, Error> {
         let kept = lock(&self.kept);
         let artifact = kept.iter().find(|known| known.id == artifact);
-        let artifact = artifact.ok_or_else(|| Error::Refused("It isn't there.".to_owned()))?;
+        let artifact = artifact.ok_or_else(|| Error::Refused("It isn’t there.".to_owned()))?;
         Ok(Box::new(File::open(self.path_of(artifact))?))
     }
 
     fn find_actions(&self, _task: &str, find: &FindActions) -> Result<Vec<FoundAction>, Error> {
-        let why = "A local run doesn't contact the server that has it.";
+        let why = "A local run doesn’t contact the server that has it.";
         let found = |_| FoundAction::Problem(why.to_owned());
         Ok(find.actions.iter().map(found).collect())
     }

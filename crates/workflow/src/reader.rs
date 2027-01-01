@@ -70,7 +70,7 @@ impl<'n> Fields<'n> {
     fn entry(self, name: &str) -> Option<&'n Node> {
         debug_assert!(
             matches!(self.place.key(name), Some(key) if matches!(key.support, Support::Yes(_))),
-            "{name} isn't listed for {}",
+            "{name} isn’t listed for {}",
             self.place.name
         );
         let (_, node) = self.entries.iter().find(|(key, _)| key.name == name)?;
@@ -147,7 +147,7 @@ impl Reader {
         let message = match place.key(name).map(|key| key.support) {
             Some(Support::Yes(_)) => return true,
             Some(Support::No(instead)) => {
-                format!("`{name}` isn't supported in `{}`: {instead}", place.name)
+                format!("`{name}` isn’t supported in `{}`: {instead}", place.name)
             }
             None => {
                 let hint = closest(name, place.supported()).map_or_else(
@@ -158,7 +158,7 @@ impl Reader {
                     },
                     |key| format!("did you mean `{key}`?"),
                 );
-                format!("`{}` doesn't know `{name}`; {hint}", place.name)
+                format!("`{}` doesn’t know `{name}`; {hint}", place.name)
             }
         };
         self.error(at, message);
@@ -192,7 +192,7 @@ impl Reader {
         if let Some(offset) = scalar.text.find("${{") {
             let offset = scalar.text[..offset].chars().count();
             let at = scalar.position(offset);
-            self.error(at, format!("{what} can't contain expressions"));
+            self.error(at, format!("{what} can’t contain expressions"));
             return None;
         }
         Some(&scalar.text)
@@ -296,7 +296,7 @@ impl Reader {
         let mut values = Vec::new();
         for (key, node) in entries {
             if key.name.is_empty() || key.name.contains(|c: char| c == '=' || c.is_control()) {
-                let message = format!("`{}` can't be a name in {what}", key.name);
+                let message = format!("`{}` can’t be a name in {what}", key.name);
                 self.error(key.at, message);
             }
             let value = if node.is_null() {

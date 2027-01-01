@@ -373,12 +373,12 @@ fn conf_ci_10_a_checkout_takes_what_its_inputs_say() {
 
     std::fs::create_dir(w.path("server/a/empty.git")).unwrap();
     for (with, why) in [
-        (json!({"ref": "none"}), "There's no branch or tag `none`."),
+        (json!({"ref": "none"}), "There’s no branch or tag `none`."),
         (
             json!({"ref": "--upload-pack=x"}),
-            "`ref` can't be `--upload-pack=x`.",
+            "`ref` can’t be `--upload-pack=x`.",
         ),
-        (json!({"ref": "a:b"}), "`ref` can't be `a:b`."),
+        (json!({"ref": "a:b"}), "`ref` can’t be `a:b`."),
         (
             json!({"repository": "a/../b"}),
             "`repository` must be `namespace/name`, not `a/../b`.",
@@ -387,10 +387,10 @@ fn conf_ci_10_a_checkout_takes_what_its_inputs_say() {
             json!({"repository": "a/.."}),
             "`repository` must be `namespace/name`, not `a/..`.",
         ),
-        (json!({"repository": "a/empty"}), "Git couldn't do it: "),
+        (json!({"repository": "a/empty"}), "Git couldn’t do it: "),
         (
             json!({"repository": "a/none"}),
-            "A local run doesn't contact the server that has other repositories.",
+            "A local run doesn’t contact the server that has other repositories.",
         ),
         (json!({"path": "../x"}), "`path` must be in the workspace."),
         (json!({"path": "/x"}), "`path` must be in the workspace."),

@@ -205,7 +205,7 @@ impl Reader {
                 Event::Scalar(text, style, anchor, tag) => {
                     self.check_tag(at, tag.is_some());
                     if text.contains('\0') {
-                        let message = "a text can't contain the null character (`\\0`)";
+                        let message = "a text can’t contain the null character (`\\0`)";
                         self.problems.push(Problem::error(at, message));
                     }
                     let scalar = Scalar {
@@ -257,7 +257,7 @@ impl Reader {
 
     fn check_tag(&mut self, at: Position, tagged: bool) {
         if tagged {
-            let message = "tags (`!…`) aren't supported; quote a value to make it text";
+            let message = "tags (`!…`) aren’t supported; quote a value to make it text";
             self.problems.push(Problem::error(at, message));
         }
     }
@@ -342,7 +342,7 @@ impl Reader {
                     return Err(Problem::error(at, "a key must be text"));
                 };
                 if name == "<<" {
-                    let message = "merge keys (`<<`) aren't supported; repeat the entries";
+                    let message = "merge keys (`<<`) aren’t supported; repeat the entries";
                     self.problems.push(Problem::error(at, message));
                 } else if let Some(line) = lines.insert(name.clone(), at.line) {
                     let message = format!("`{name}` is already given in line {line}");
@@ -506,9 +506,9 @@ mod tests {
         assert_eq!(
             problems("a: 1\nb: !!str 2\na: 3\nc:\n  <<: {x: 1}\n"),
             [
-                "2:4: error: tags (`!…`) aren't supported; quote a value to make it text",
+                "2:4: error: tags (`!…`) aren’t supported; quote a value to make it text",
                 "3:1: error: `a` is already given in line 1",
-                "5:3: error: merge keys (`<<`) aren't supported; repeat the entries",
+                "5:3: error: merge keys (`<<`) aren’t supported; repeat the entries",
             ]
         );
         assert_eq!(
@@ -521,8 +521,8 @@ mod tests {
         assert_eq!(
             problems("a: [b, \"c\\0\"]\n\"\\x00\": d\n"),
             [
-                "1:8: error: a text can't contain the null character (`\\0`)",
-                "2:1: error: a text can't contain the null character (`\\0`)",
+                "1:8: error: a text can’t contain the null character (`\\0`)",
+                "2:1: error: a text can’t contain the null character (`\\0`)",
             ]
         );
         let [broken] = &problems("a: [1,\nb: 2")[..] else {

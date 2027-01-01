@@ -138,7 +138,7 @@ pub(crate) fn unpack(archive: &Path, root: &Path) -> Result<usize, String> {
         let mut entry = entry.map_err(|e| e.to_string())?;
         let name = entry.path().map_err(|e| e.to_string())?.into_owned();
         let path = place_of(&name, root);
-        let path = path.ok_or_else(|| format!("`{}` can't be unpacked", name.display()))?;
+        let path = path.ok_or_else(|| format!("`{}` can’t be unpacked", name.display()))?;
         let at = |e: io::Error| format!("{}: {e}", path.display());
         let kind = entry.header().entry_type();
         if kind == EntryType::Directory {
@@ -148,7 +148,7 @@ pub(crate) fn unpack(archive: &Path, root: &Path) -> Result<usize, String> {
             continue;
         }
         if !matches!(kind, EntryType::Regular | EntryType::Symlink) {
-            return Err(format!("`{}` isn't a file", name.display()));
+            return Err(format!("`{}` isn’t a file", name.display()));
         }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(at)?;

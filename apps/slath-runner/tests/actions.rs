@@ -233,11 +233,11 @@ fn conf_ci_07_mistakes_in_an_action_fail_its_step() {
         ),
         (
             Some(script),
-            "Its `action.yml` can't be used:|action.yml:1: `run` can't contain",
+            "Its `action.yml` can’t be used:|action.yml:1: `run` can’t contain",
         ),
         (
             Some(input),
-            "Its `action.yml` can't be used:|action.yml:1: `code` can't contain",
+            "Its `action.yml` can’t be used:|action.yml:1: `code` can’t contain",
         ),
         (
             Some(composite("uses: ./a")),
@@ -245,7 +245,7 @@ fn conf_ci_07_mistakes_in_an_action_fail_its_step() {
         ),
         (
             Some(outside.to_owned()),
-            "`../../x.js` isn't in its repository.",
+            "`../../x.js` isn’t in its repository.",
         ),
         (Some(default.to_owned()), "`a`: "),
         (
@@ -371,8 +371,8 @@ runs:
     assert_eq!(done.outcomes, ["Success", "Success"]);
 
     for (commit, name, why) in [
-        ("1".repeat(40).as_str(), "a/outer", "Git couldn't do it: "),
-        (&outer, "a/none", "Git couldn't do it: "),
+        ("1".repeat(40).as_str(), "a/outer", "Git couldn’t do it: "),
+        (&outer, "a/none", "Git couldn’t do it: "),
         (&outer, "x/none", "It isn't there."),
     ] {
         let expected = format!("`{name}`: {why}");

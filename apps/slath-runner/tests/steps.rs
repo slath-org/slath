@@ -76,7 +76,7 @@ fn conf_ci_10_a_step_knows_what_it_runs_for() {
         "/",
     ];
     assert_eq!(shown[..7], expected);
-    let why = "##[error]The step can't be started in `ROOT/work/none`: ";
+    let why = "##[error]The step can’t be started in `ROOT/work/none`: ";
     assert!(shown[7].starts_with(why), "{}", shown[7]);
     assert_eq!(done.end.result, JobResult::Failure);
 }
@@ -177,7 +177,7 @@ fn conf_ci_05_mistakes_in_what_a_step_leaves_fail_it() {
         ),
         (
             "echo GITHUB_SHA=1 >> $GITHUB_ENV",
-            "`$GITHUB_ENV`, a step can't set `GITHUB_SHA`",
+            "`$GITHUB_ENV`, a step can’t set `GITHUB_SHA`",
         ),
         (
             long,
@@ -185,11 +185,11 @@ fn conf_ci_05_mistakes_in_what_a_step_leaves_fail_it() {
         ),
         (
             "printf '\\377' > $GITHUB_PATH",
-            "`$GITHUB_PATH` isn't UTF-8.",
+            "`$GITHUB_PATH` isn’t UTF-8.",
         ),
         (
             "rm $GITHUB_ENV; mkfifo $GITHUB_ENV",
-            "ROOT/temp/step-0-env: this isn't a file",
+            "ROOT/temp/step-0-env: this isn’t a file",
         ),
     ] {
         let done = Job::new(&json!([run(script)])).run();

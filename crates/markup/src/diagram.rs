@@ -239,7 +239,7 @@ fn code_block(source: &str, out: &mut String) {
 
 /// How [`failed_html`] starts, up to the reason.
 const FAILED_START: &str =
-    r#"<div class="diagram-failed"><p class="diagram-note">This diagram couldn't be drawn: "#;
+    r#"<div class="diagram-failed"><p class="diagram-note">This diagram couldn’t be drawn: "#;
 
 /// The source as code, after a note saying why it isn't a diagram.
 fn failed_html(source: &str, why: &str) -> String {
@@ -278,23 +278,23 @@ fn draw_svg(source: &str, theme: &str, deadline: Instant) -> Result<CleanSvg, Fa
         Ok(_) => return Err(Failure::Lasting("Mermaid drew nothing".to_owned())),
         Err(RenderError::Cancelled(_)) => return Err(Failure::Time),
         Err(RenderError::ResourceLimitExceeded(_)) => {
-            return Err(Failure::Lasting("it's too large to draw here".to_owned()));
+            return Err(Failure::Lasting("it’s too large to draw here".to_owned()));
         }
         Err(e @ (RenderError::Parse(_) | RenderError::NoDiagram)) => {
             return Err(Failure::Lasting(format!(
-                "Mermaid can't read it ({})",
+                "Mermaid can’t read it ({})",
                 shortened(&e.to_string())
             )));
         }
         Err(e) => {
             return Err(Failure::Lasting(format!(
-                "Mermaid can't draw it ({})",
+                "Mermaid can’t draw it ({})",
                 shortened(&e.to_string())
             )));
         }
     };
     clean_diagram(svg.svg())
-        .ok_or_else(|| Failure::Lasting("its drawing didn't pass the safety check".to_owned()))
+        .ok_or_else(|| Failure::Lasting("its drawing didn’t pass the safety check".to_owned()))
 }
 
 /// At most 200 characters of a message, on one line, without a final
@@ -490,7 +490,7 @@ mod tests {
         };
         let html = md("```mermaid\nnot a diagram ((\n```\n");
         assert!(
-            note(&html).contains("This diagram couldn't be drawn: Mermaid can&#39;t read it"),
+            note(&html).contains("This diagram couldn’t be drawn: Mermaid can’t read it"),
             "{html}"
         );
         assert!(

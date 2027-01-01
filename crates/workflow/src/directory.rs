@@ -47,7 +47,7 @@ pub fn select<'p>(paths: impl IntoIterator<Item = &'p str>, with_github: bool) -
             let problem = (paths.len() > 1).then(|| {
                 format!(
                     "{DIRECTORY} and {GITHUB_DIRECTORY} both have `{name}`; keep one, or stop \
-                     reading {GITHUB_DIRECTORY} in the repository's CI settings"
+                     reading {GITHUB_DIRECTORY} in the repository’s CI settings"
                 )
             });
             paths.into_iter().map(move |path| Found {
@@ -59,7 +59,7 @@ pub fn select<'p>(paths: impl IntoIterator<Item = &'p str>, with_github: bool) -
     files.truncate(MAX_FILES + 1);
     if let Some(beyond) = files.get_mut(MAX_FILES) {
         beyond.problem = Some(format!(
-            "a repository can't have more than {MAX_FILES} workflows"
+            "a repository can’t have more than {MAX_FILES} workflows"
         ));
     }
     files

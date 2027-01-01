@@ -93,7 +93,7 @@ pub fn text(content: Option<Vec<u8>>) -> Result<String, String> {
         let most = yaml::MAX_BYTES / 1024;
         return Err(format!("the file is larger than {most} KiB"));
     };
-    String::from_utf8(content).map_err(|_| "the file isn't text in UTF-8".to_owned())
+    String::from_utf8(content).map_err(|_| "the file isn’t text in UTF-8".to_owned())
 }
 
 /// Reads the text of a file. If it has errors, they are listed with their

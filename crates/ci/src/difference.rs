@@ -32,7 +32,7 @@ const MOST_SAID: usize = 1024 * 1024;
 /// What a string takes besides its text.
 const OF_A_STRING: usize = 48;
 
-const TOO_MUCH: &str = "there's too much in it to compare it here";
+const TOO_MUCH: &str = "there’s too much in it to compare it here";
 
 /// A workflow that isn't the same in both versions.
 #[derive(Debug, Clone)]

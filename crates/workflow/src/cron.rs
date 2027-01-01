@@ -47,7 +47,7 @@ impl Cron {
         let text = fields.join(" ");
         if text.len() > MAX_LEN {
             return Err(format!(
-                "a schedule can't have more than {MAX_LEN} characters"
+                "a schedule can’t have more than {MAX_LEN} characters"
             ));
         }
         let cron = Self {
@@ -61,7 +61,7 @@ impl Cron {
         };
         if cron.shortest_interval() < MIN_INTERVAL {
             return Err(format!(
-                "a schedule can't run more often than every {MIN_INTERVAL} minutes"
+                "a schedule can’t run more often than every {MIN_INTERVAL} minutes"
             ));
         }
         Ok(cron)
@@ -110,7 +110,7 @@ fn field(
     names: &[&str],
 ) -> Result<u64, String> {
     let (min, max) = (*range.start(), *range.end());
-    let invalid = |part: &str| format!("`{part}` isn't a valid {name} ({min} to {max})");
+    let invalid = |part: &str| format!("`{part}` isn’t a valid {name} ({min} to {max})");
     let number = |part: &str| {
         let named = names.iter().position(|n| n.eq_ignore_ascii_case(part));
         let number = match named.and_then(|i| u32::try_from(i).ok()) {
@@ -188,14 +188,14 @@ mod tests {
     fn mistakes_are_named() {
         for (cron, problem) in [
             ("* * *", "five fields"),
-            ("60 * * * *", "`60` isn't a valid minute (0 to 59)"),
-            ("0 0 0 * *", "`0` isn't a valid day (1 to 31)"),
-            ("0 0 * * 7", "`7` isn't a valid weekday"),
-            ("0 0 * FOO *", "`FOO` isn't a valid month"),
+            ("60 * * * *", "`60` isn’t a valid minute (0 to 59)"),
+            ("0 0 0 * *", "`0` isn’t a valid day (1 to 31)"),
+            ("0 0 * * 7", "`7` isn’t a valid weekday"),
+            ("0 0 * FOO *", "`FOO` isn’t a valid month"),
             ("0 5-3 * * *", "wrong way round"),
-            ("*/0 * * * *", "`*/0` isn't a valid minute"),
-            ("0 +3 * * *", "`+3` isn't a valid hour"),
-            ("0 , * * *", "`` isn't"),
+            ("*/0 * * * *", "`*/0` isn’t a valid minute"),
+            ("0 +3 * * *", "`+3` isn’t a valid hour"),
+            ("0 , * * *", "`` isn’t"),
             (&format!("0 {}5 * * *", "5,".repeat(100)), "200 characters"),
         ] {
             let error = Cron::parse(cron).unwrap_err();

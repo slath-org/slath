@@ -232,7 +232,7 @@ fn conf_diff_02_every_file_in_one_class_for_git_jj_and_mixed_stacks() {
             "{branch}"
         );
         assert!(
-            html.contains("1 more file changed but isn't listed"),
+            html.contains("1 more file changed but isn’t listed"),
             "{branch}"
         );
         // Each change version.

@@ -79,11 +79,11 @@ impl Request {
         let what = match input("ref") {
             Some(name) if is_commit(name) => What::Commit(name.to_ascii_lowercase(), None),
             Some(name) if is_name(name) => What::Name(name.to_owned()),
-            Some(name) => return Err(format!("`ref` can't be `{name}`.")),
+            Some(name) => return Err(format!("`ref` can’t be `{name}`.")),
             None if is_own => {
                 let (commit, full_ref) = (text(github, "sha"), text(github, "ref"));
                 if !is_commit(&commit) || !is_name(&full_ref) {
-                    return Err("The server hasn't said which commit this run is for.".to_owned());
+                    return Err("The server hasn’t said which commit this run is for.".to_owned());
                 }
                 What::Commit(commit, Some(full_ref))
             }
@@ -124,7 +124,7 @@ impl Git {
     ) -> Result<(Pairs, String), Error> {
         let start = Instant::now();
         if self.is_without(&request.repository) {
-            let why = "A local run doesn't contact the server that has other repositories.";
+            let why = "A local run doesn’t contact the server that has other repositories.";
             return Err(Error::Said(why.to_owned()));
         }
         // Gone with it, also after an error.

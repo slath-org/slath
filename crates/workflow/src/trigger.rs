@@ -172,7 +172,7 @@ impl Triggers {
                     let name = reader.text(node, "a type");
                     if let Some(name) = name.filter(|name| *name != "checks_requested") {
                         let message =
-                            format!("`{name}` isn't supported; `types` knows checks_requested");
+                            format!("`{name}` isn’t supported; `types` knows checks_requested");
                         reader.error(node.at, message);
                     }
                 }
@@ -219,7 +219,7 @@ impl Triggers {
                 }
                 if self.schedule.len() > MAX_SCHEDULES {
                     let message =
-                        format!("a workflow can't have more than {MAX_SCHEDULES} schedules");
+                        format!("a workflow can’t have more than {MAX_SCHEDULES} schedules");
                     reader.error(node.at, message);
                 }
             }
@@ -240,7 +240,7 @@ impl MergeRequest {
                     let found = Activity::named(name);
                     if found.is_none() {
                         let known = Activity::ALL.map(Activity::name).join(", ");
-                        let message = format!("`{name}` isn't supported; `types` knows {known}");
+                        let message = format!("`{name}` isn’t supported; `types` knows {known}");
                         reader.error(node.at, message);
                     }
                     found
@@ -261,7 +261,7 @@ fn read_filter(fields: Fields, [only, except]: [&str; 2], reader: &mut Reader) -
     let (node, is_only) = match (fields.get(only), fields.get(except)) {
         (Some(_), Some(node)) => {
             let message = format!(
-                "`{only}` and `{except}` can't be combined; \
+                "`{only}` and `{except}` can’t be combined; \
                  use `{only}` with `!` before what to leave out"
             );
             reader.error(node.at, message);
@@ -305,7 +305,7 @@ fn read_filter(fields: Fields, [only, except]: [&str; 2], reader: &mut Reader) -
 fn check_input_name(key: &crate::yaml::Key, reader: &mut Reader) {
     if !is_name(&key.name) {
         let message = format!(
-            "`{}` can't be an input's name: use letters, digits, `-`, and `_`, \
+            "`{}` can’t be an input’s name: use letters, digits, `-`, and `_`, \
              starting with a letter or `_`",
             key.name
         );
@@ -374,12 +374,12 @@ fn read_kind(fields: Fields, reader: &mut Reader) -> Option<InputKind> {
                 return Some(InputKind::Choice(choices));
             }
             "environment" => {
-                reader.error(node.at, "environments aren't supported; use a `choice`");
+                reader.error(node.at, "environments aren’t supported; use a `choice`");
                 return None;
             }
             other => {
                 let message = format!(
-                    "`{other}` isn't a type; use `string`, `boolean`, `number`, or `choice`"
+                    "`{other}` isn’t a type; use `string`, `boolean`, `number`, or `choice`"
                 );
                 reader.error(node.at, message);
                 return None;
@@ -460,7 +460,7 @@ mod tests {
             for text in [event.to_owned(), format!("{{{event}: {{types: [x]}}}}")] {
                 let problems = read(&text).1;
                 assert_eq!(problems.len(), 1);
-                assert!(problems[0].contains("isn't supported in `on`"));
+                assert!(problems[0].contains("isn’t supported in `on`"));
                 assert!(problems[0].contains("secrets"), "{problems:?}");
             }
         }
@@ -471,23 +471,23 @@ mod tests {
         for (text, problem) in [
             (
                 "release",
-                "1:1: error: `on` doesn't know `release`; it knows `push`, ",
+                "1:1: error: `on` doesn’t know `release`; it knows `push`, ",
             ),
             (
                 "[Push]",
-                "1:2: error: `on` doesn't know `Push`; did you mean `push`?",
+                "1:2: error: `on` doesn’t know `Push`; did you mean `push`?",
             ),
             (
                 "push:\n  branch: main",
-                "2:3: error: `on.push` doesn't know `branch`; did you mean `branches`?",
+                "2:3: error: `on.push` doesn’t know `branch`; did you mean `branches`?",
             ),
             (
                 "push:\n  branchs: main",
-                "2:3: error: `on.push` doesn't know `branchs`; did you mean `branches`?",
+                "2:3: error: `on.push` doesn’t know `branchs`; did you mean `branches`?",
             ),
             (
                 "push: {tags: a, tags-ignore: b}",
-                "1:30: error: `tags` and `tags-ignore` can't be combined",
+                "1:30: error: `tags` and `tags-ignore` can’t be combined",
             ),
             (
                 "push: {branches: ['!a']}",
@@ -503,12 +503,12 @@ mod tests {
             ),
             (
                 "push: {branches: ['a${{ 1 }}']}",
-                "1:21: error: a pattern can't contain expressions",
+                "1:21: error: a pattern can’t contain expressions",
             ),
             ("push: main", "1:7: error: `on.push` must be a mapping"),
             (
                 "pull_request: {types: [labeled]}",
-                "1:24: error: `labeled` isn't supported",
+                "1:24: error: `labeled` isn’t supported",
             ),
             (
                 "[pull_request, merge_request]",
@@ -517,7 +517,7 @@ mod tests {
             ("schedule", "1:1: error: `schedule` needs a list of times"),
             (
                 "schedule: [{cron: '* * * * *'}]",
-                "1:19: error: a schedule can't run more often",
+                "1:19: error: a schedule can’t run more often",
             ),
             (
                 &format!(
@@ -526,11 +526,11 @@ mod tests {
                         .map(|m| format!("{{cron: '{m} 0 * * *'}}, "))
                         .collect::<String>()
                 ),
-                "1:11: error: a workflow can't have more than 20 schedules",
+                "1:11: error: a workflow can’t have more than 20 schedules",
             ),
             (
                 "schedule: [{cron: '0 0 * * *', timezone: UTC}]",
-                "1:32: error: `timezone` isn't supported",
+                "1:32: error: `timezone` isn’t supported",
             ),
             (
                 "workflow_dispatch: {inputs: {a: {type: environment}}}",
@@ -554,7 +554,7 @@ mod tests {
             ),
             (
                 "workflow_dispatch: {inputs: {a b: }}",
-                "1:30: error: `a b` can't be an input's name",
+                "1:30: error: `a b` can’t be an input’s name",
             ),
         ] {
             let problems = read(text).1;

@@ -440,7 +440,7 @@ impl<F: Files> Env for Seen<'_, F> {
                 let patterns = arguments.iter().map(|a| a.to_text().to_string());
                 self.state.files.hash(&patterns.collect::<Vec<_>>())?.into()
             }
-            other => return Err(format!("`{}` can't be used here", other.name())),
+            other => return Err(format!("`{}` can’t be used here", other.name())),
         })
     }
 }

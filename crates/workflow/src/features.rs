@@ -94,10 +94,10 @@ fn generated() -> String {
         "## Expressions\n\nWhat you can use in `${{ }}` depends on where it is. `slath` has the \
          same values as `github`, and three more:\n\n\
          - `slath.affected` tells you what a change touches. It contains the lists `projects` \
-         and `classes`, the number `paths_count`, and `known`. If there's nothing to compare \
+         and `classes`, the number `paths_count`, and `known`. If there’s nothing to compare \
          with, `known` is `false`, and the lists contain all projects and path classes.\n\
          - `slath.changed_tests` lists the paths of the test files that a merge request adds or \
-         changes. These are the files of the path class `tests`, or, if the repository doesn't \
+         changes. These are the files of the path class `tests`, or, if the repository doesn’t \
          have this class, the files that look like tests.\n\
          - `slath.without_change` is `true` while a job runs without the change of its merge \
          request, and `false` otherwise.\n\n| Place | Contexts |\n| --- | --- |\n",

@@ -64,7 +64,7 @@ pub(crate) fn watch(
     let why = loop {
         engine::pause(OFTEN, engine::soon(is_over)).ok()?;
         if storage.is_full() {
-            break "this runner's machine has almost no space left".to_owned();
+            break "this runner’s machine has almost no space left".to_owned();
         }
         if Instant::now() < next {
             continue;

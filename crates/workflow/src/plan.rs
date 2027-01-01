@@ -809,11 +809,11 @@ mod tests {
             (r#"runs-on: x, if: "fromJSON('{')""#, "`if`: "),
             (
                 "runs-on: x, container: '${{ vars.OPTION }}'",
-                "`container`: `--privileged` isn't the name of an image",
+                "`container`: `--privileged` isn’t the name of an image",
             ),
             (
                 "runs-on: x, services: {a: {image: '${{ vars.OPTION }}'}}",
-                "`services`: `--privileged` isn't the name of an image",
+                "`services`: `--privileged` isn’t the name of an image",
             ),
         ] {
             let contexts = [("vars", r#"{"OPTION": "--privileged"}"#)];

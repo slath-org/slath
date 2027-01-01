@@ -51,7 +51,7 @@ type Class = Vec<(char, char)>;
 impl Pattern {
     pub fn parse(text: &str) -> Result<Self, String> {
         if text.is_empty() {
-            return Err("a pattern can't be empty".into());
+            return Err("a pattern can’t be empty".into());
         }
         let mut steps = Vec::new();
         let mut chars = text.chars().peekable();
@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn broken_patterns_say_what_is_wrong() {
         for (pattern, problem) in [
-            ("", "can't be empty"),
+            ("", "can’t be empty"),
             ("*?", "has to follow the character"),
             ("+a", "has to follow the character"),
             ("a++", "has to follow the character"),

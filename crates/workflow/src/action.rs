@@ -127,11 +127,11 @@ impl Runs {
         let version = how.strip_prefix("node").map(str::parse);
         let Some(Ok(version)) = version else {
             let message = if how == "docker" {
-                "actions that run as an image aren't supported; \
+                "actions that run as an image aren’t supported; \
                  set `container` for the job, or run the program in a script"
                     .to_owned()
             } else {
-                format!("`{how}` isn't supported; use `composite` or `node24`")
+                format!("`{how}` isn’t supported; use `composite` or `node24`")
             };
             reader.error(using.at, message);
             return None;
@@ -261,11 +261,11 @@ outputs: {x: {description: a}}
             ),
             (
                 "runs:\n  using: docker\n  image: x\n",
-                "3: `image` isn't supported in `runs`: ",
+                "3: `image` isn’t supported in `runs`: ",
             ),
             (
                 "runs: {using: composite, steps: [{run: 'echo ${{ inputs.a }}'}]}\n",
-                "1: `run` can't contain `${{ }}`",
+                "1: `run` can’t contain `${{ }}`",
             ),
             (
                 "runs: {using: composite, steps: [{uses: a/b@v1}]}\n",
@@ -277,14 +277,14 @@ outputs: {x: {description: a}}
             ),
             (
                 "runs: {using: node24, main: a.js, pre: b.js}\n",
-                "1: `pre` isn't supported in `runs`: ",
+                "1: `pre` isn’t supported in `runs`: ",
             ),
             ("runs: {using: composite}\n", "1: an action needs `steps`"),
             (
                 "runs: {using: node24}\n",
                 "1: `runs` needs `main` with `node24`",
             ),
-            ("runs: {using: deno}\n", "1: `deno` isn't supported"),
+            ("runs: {using: deno}\n", "1: `deno` isn’t supported"),
         ] {
             let errors = errors(text);
             assert!(errors.iter().any(|e| e.starts_with(expected)), "{errors:?}");

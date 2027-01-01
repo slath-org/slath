@@ -113,14 +113,14 @@ fn conf_ci_07_scripts_cannot_contain_expressions() {
     let run = with_step("run: |\n  echo a\n  echo ${{ github.head_ref }} ${{ 1 }}");
     let found = problems(&run);
     assert_eq!(found.len(), 2);
-    assert!(found[0].starts_with("9:16: error: `run` can't contain `${{ }}`"));
+    assert!(found[0].starts_with("9:16: error: `run` can’t contain `${{ }}`"));
     assert!(found[0].contains("`env`"), "{found:?}");
     let script = format!(
         "uses: actions/github-script@{PINNED}\nwith:\n  script: return '${{{{ github.actor }}}}'"
     );
     let found = problems(&with_step(&script));
     assert!(
-        found[0].starts_with("9:27: error: `script` can't contain"),
+        found[0].starts_with("9:27: error: `script` can’t contain"),
         "{found:?}"
     );
     // Other inputs, and other actions, aren't scripts.
@@ -145,7 +145,7 @@ fn conf_ci_07_expressions_cannot_be_smuggled_into_scripts() {
     ];
     for step in sly {
         let found = problems(&with_step(step));
-        let refused = found.iter().any(|p| p.contains("`run` can't contain"));
+        let refused = found.iter().any(|p| p.contains("`run` can’t contain"));
         assert!(refused, "{step}: {found:?}");
     }
     for (action, input) in [
@@ -203,15 +203,15 @@ fn conf_ci_05_jobs_every_mistake_is_reported_where_it_is() {
         ),
         (
             "runs-on: x, steps: [{run: x}],\nenvironment: prod",
-            "4:5: error: `environment` isn't supported in `jobs.<job>`",
+            "4:5: error: `environment` isn’t supported in `jobs.<job>`",
         ),
         (
             "runs-on: x, steps: [{run: x}],\nuses: ./x.yml",
-            "4:5: error: `uses` isn't supported",
+            "4:5: error: `uses` isn’t supported",
         ),
         (
             "runs-on: x, steps: [{run: x}],\ntimeout: 3",
-            "4:5: error: `jobs.<job>` doesn't know `timeout`",
+            "4:5: error: `jobs.<job>` doesn’t know `timeout`",
         ),
         (
             "runs-on: x, steps: [{run: x}],\ntimeout-minutes: 0",
@@ -227,11 +227,11 @@ fn conf_ci_05_jobs_every_mistake_is_reported_where_it_is() {
         ),
         (
             "runs-on: x, steps: [{run: x}],\nenv: {a=b: 1}",
-            "4:11: error: `a=b` can't be a name in `env`",
+            "4:11: error: `a=b` can’t be a name in `env`",
         ),
         (
             "runs-on: x, steps: [{run: x}],\nneeds: b",
-            "2:8: error: `a` needs `b`, which doesn't exist",
+            "2:8: error: `a` needs `b`, which doesn’t exist",
         ),
         (
             "runs-on: x, steps: [{run: x}],\nneeds: a",
@@ -258,9 +258,9 @@ fn conf_ci_05_steps_every_mistake_is_reported_where_it_is() {
         ),
         (
             "run: x\nshell: python",
-            "8:16: error: `python` isn't supported",
+            "8:16: error: `python` isn’t supported",
         ),
-        ("run: x\nid: a b", "8:13: error: `a b` can't be an `id`"),
+        ("run: x\nid: a b", "8:13: error: `a b` can’t be an `id`"),
         (
             "run: x\nif: secrets.A",
             "8:13: error: Unrecognized named-value",
@@ -271,15 +271,15 @@ fn conf_ci_05_steps_every_mistake_is_reported_where_it_is() {
         ),
         (
             "run: x\nworking_directory: x",
-            "8:9: error: `jobs.<job>.steps[*]` doesn't know `working_directory`; did you mean `working-directory`?",
+            "8:9: error: `jobs.<job>.steps[*]` doesn’t know `working_directory`; did you mean `working-directory`?",
         ),
         (
             "uses: actions/checkout@v6\nwith: {lfs: true}",
-            "8:16: error: `lfs` isn't supported in `actions/checkout`",
+            "8:16: error: `lfs` isn’t supported in `actions/checkout`",
         ),
         (
             "uses: Actions/Cache/restore@v5\nwith: {paths: x}",
-            "8:16: error: `actions/cache/restore` doesn't know `paths`; did you mean `path`?",
+            "8:16: error: `actions/cache/restore` doesn’t know `paths`; did you mean `path`?",
         ),
     ] {
         let found = problems(&with_step(step));
@@ -321,7 +321,7 @@ jobs:
     assert!(parsed.workflow.is_some());
     let found = problems(text);
     let expected = [
-        "5:15: warning: `needs.b` is always empty: this job's `needs`",
+        "5:15: warning: `needs.b` is always empty: this job’s `needs`",
         "5:68: warning: `inputs.y` is always empty: `on.workflow_dispatch` has no",
         "8:14: warning: `steps.two` is always empty: no step",
     ];
@@ -396,7 +396,7 @@ fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
     for (setting, problem) in [
         (
             "container: --privileged",
-            "4:16: error: `--privileged` isn't the name of an image",
+            "4:16: error: `--privileged` isn’t the name of an image",
         ),
         (
             "strategy: {matrix: [a]}",
@@ -424,7 +424,7 @@ fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
         ),
         (
             "container: {image: x, volumes: [a]}",
-            "4:27: error: `volumes` isn't supported",
+            "4:27: error: `volumes` isn’t supported",
         ),
         (
             "container: {env: {A: 1}}",
@@ -436,7 +436,7 @@ fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
         ),
         (
             "services: {db: {image: x, ports: [a]}}",
-            "4:39: error: `a` isn't a port",
+            "4:39: error: `a` isn’t a port",
         ),
         ("services: {db: {}}", "4:20: error: a service needs `image`"),
         (
@@ -454,7 +454,7 @@ fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
         ),
         (
             "defaults: {run: {shell: pwsh}}",
-            "4:29: error: `pwsh` isn't supported",
+            "4:29: error: `pwsh` isn’t supported",
         ),
         (
             "env: {A: '${{ matrix.b }}'}",

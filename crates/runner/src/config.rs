@@ -230,7 +230,7 @@ impl Identity {
         // The error could quote the credential.
         identity
             .map(Some)
-            .map_err(|_| Error::new(&path, "it isn't valid; register again"))
+            .map_err(|_| Error::new(&path, "it isn’t valid; register again"))
     }
 
     /// Keeps it where only this user can read it. There must be none.

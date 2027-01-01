@@ -210,7 +210,7 @@ mod tests {
         let files = find(&[directory.path().to_owned()]).unwrap();
         assert_eq!(files, std::slice::from_ref(&path));
         let report = report(&[check(path.clone(), false).unwrap()]);
-        let start = format!("{}:7:16: error: `run` can't contain", path.display());
+        let start = format!("{}:7:16: error: `run` can’t contain", path.display());
         assert!(report.starts_with(&start), "{report}");
         let excerpt = "\n  7 |           echo ${{ github.ref }}\n    |                ^\n";
         assert!(report.contains(excerpt), "{report}");
