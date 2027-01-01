@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Security policy
 
-Please don't report security vulnerabilities in public issues, pull requests,
+Please don’t report security vulnerabilities in public issues, pull requests,
 or discussions.
 
 ## Reporting a vulnerability
@@ -11,7 +11,7 @@ Report privately by one of these routes:
 
 - **GitHub:** [open a private security advisory](https://github.com/slath-org/slath/security/advisories/new).
   This is the preferred route.
-- **Email:** <dev@erichseifert.de>, with "Slath security" in the subject.
+- **Email:** <dev@erichseifert.de>, with “Slath security” in the subject.
 
 Please include:
 
@@ -21,7 +21,7 @@ Please include:
 - steps to reproduce, or a proof of concept,
 - any configuration that matters (reverse proxy, SSH setup, runner setup).
 
-If you aren't sure whether something is a vulnerability, report it privately
+If you aren’t sure whether something is a vulnerability, report it privately
 anyway.
 
 ## What happens next
@@ -59,10 +59,10 @@ Out of scope:
 
 - Vulnerabilities in third-party software Slath uses, such as Git, OpenSSH,
   PostgreSQL, or the CI runner. Please report those upstream. Tell us too if
-  Slath's use of it makes the problem worse.
+  Slath’s use of it makes the problem worse.
 - Untrusted code running in a CI job on a container runner the operator has
-  configured to accept such jobs. Slath documents that containers aren't an
-  isolation boundary for untrusted code. Escapes from Slath's own controls
+  configured to accept such jobs. Slath documents that containers aren’t an
+  isolation boundary for untrusted code. Escapes from Slath’s own controls
   around CI (approvals, secrets, tokens) are in scope.
 - Problems that need an attacker who already has administrator access to the
   Slath instance or shell access to its host.

@@ -19,7 +19,7 @@ Website and documentation: <https://slath.org>
 - **Merge requests:** from branches and forks, with a revision per push,
   changes tracked across rebases by jj change IDs or their content (no client
   setup for Git or jj), diffs and interdiffs, review threads, suggestions,
-  approvals, requested reviewers, a merge box that names what's missing, and
+  approvals, requested reviewers, a merge box that names what’s missing, and
   merging on the server by fast-forward, rebase, merge commit, or squash.
 - **Stacks:** a merge request of several changes is reviewed change by
   change, with versions per change, approvals that hold while a change
@@ -42,7 +42,7 @@ Website and documentation: <https://slath.org>
   function names in diffs, and repository maintenance for large
   repositories.
 - **Forks:** fork a repository, keep it in sync, and open merge requests from
-  it; maintainers can push to a fork's merge request branch.
+  it; maintainers can push to a fork’s merge request branch.
 - **Checks and automation:** commit statuses with line annotations, required
   checks in branch protection, webhooks, deploy keys, and bot accounts with
   their own tokens, limits, and a kill switch.
@@ -90,7 +90,7 @@ systemd, [docs/admin/verify.md](docs/admin/verify.md) to verify the
 downloads, [docs/admin/backup.md](docs/admin/backup.md) for backups, and
 [docs/admin/upgrading.md](docs/admin/upgrading.md) for updates. See
 [CHANGELOG.md](CHANGELOG.md) for everything in this release. Every
-installation serves its own version's documentation at `/-/docs/`
+installation serves its own version’s documentation at `/-/docs/`
 (**Help** in the footer), also without internet access. Those pages ask
 search engines not to index them, so searches lead to the published
 documentation on slath.org.
@@ -117,4 +117,4 @@ as described in [SECURITY.md](SECURITY.md).
 The server is licensed under the
 [GNU Affero General Public License v3.0 or later](LICENSE). See
 [LICENSES/](LICENSES/README.md) for the licenses of other parts.
-Hosting repositories on Slath doesn't affect their licenses.
+Hosting repositories on Slath doesn’t affect their licenses.

@@ -13,8 +13,8 @@ writing code or documentation, testing, or helping other users.
 **Maintainers** review and merge pull requests, triage issues, handle
 security reports and Code of Conduct reports, and make releases.
 
-The **lead maintainer** decides where maintainers can't agree and is
-responsible for the project's direction until the model below changes.
+The **lead maintainer** decides where maintainers can’t agree and is
+responsible for the project’s direction until the model below changes.
 
 ## Current maintainers
 
@@ -25,7 +25,7 @@ responsible for the project's direction until the model below changes.
 ## How decisions are made
 
 Most decisions happen in issues and pull requests. A maintainer approves and
-merges a pull request when it fits the project's direction and meets the
+merges a pull request when it fits the project’s direction and meets the
 requirements in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Larger changes, such as a new feature, a new dependency, a change to the data
@@ -37,7 +37,7 @@ the final decision.
 
 Once there are three or more maintainers, decisions are made by **lazy
 consensus**: a proposal is accepted if no maintainer objects within seven
-days. If maintainers object and can't resolve it in discussion, the
+days. If maintainers object and can’t resolve it in discussion, the
 maintainers vote and a simple majority decides. The lead maintainer breaks
 ties. Changes to this document, to the license policy, or to the Code of
 Conduct need a two-thirds majority of all maintainers.

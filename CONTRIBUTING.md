@@ -11,7 +11,7 @@ How decisions are made is described in [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Reporting problems
 
-- **Security vulnerabilities:** don't open a public issue. Follow
+- **Security vulnerabilities:** don’t open a public issue. Follow
   [SECURITY.md](SECURITY.md).
 - **Bugs:** open an issue with the bug report template. Include the Slath
   commit, your Git and jj versions, and steps to reproduce.
@@ -24,7 +24,7 @@ Small fixes (typos, obvious bugs, missing tests) can go straight to a pull
 request. For anything larger, such as a new feature, a new dependency, a
 database migration, or a change to the API, the configuration, or the Git or
 SSH behavior, open an issue first and wait until a maintainer agrees with the
-approach. That saves you from writing code that can't be merged.
+approach. That saves you from writing code that can’t be merged.
 
 Slath deliberately keeps its scope small. A feature that fits a large forge
 may still be declined here.
@@ -41,7 +41,7 @@ just setup && just dev-db && just tools && just check
 tests, the offline SQL query data, `cargo deny`, the license dependency
 check, the helper script tests, and the static guards.
 [docs/dev/testing.md](docs/dev/testing.md) says which tests to run while
-you're working, and [docs/dev/interface.md](docs/dev/interface.md) what to
+you’re working, and [docs/dev/interface.md](docs/dev/interface.md) what to
 know if you change pages or the documentation.
 
 ## Pull requests
@@ -70,7 +70,7 @@ know if you change pages or the documentation.
   New files also get an `SPDX-FileCopyrightText` line with your name.
 - Only the hardened runner in `crates/git/src/runner.rs` starts Git
   processes, and server code never runs a shell.
-- Templates don't use the `|safe` filter, and pages load no resources from
+- Templates don’t use the `|safe` filter, and pages load no resources from
   third-party URLs.
 - No complete token-shaped string (a GitHub, AWS, Slack, … credential) or
   private key is committed, not even as a test sample: code hosts reject
@@ -79,24 +79,24 @@ know if you change pages or the documentation.
 
 ### Commits
 
-Write commit messages in the imperative ("Add …", "Fix …"), with a subject
+Write commit messages in the imperative (“Add …”, “Fix …”), with a subject
 line of at most about 60 characters. Use the body to explain why the change
-is needed and anything a reviewer wouldn't see from the diff.
+is needed and anything a reviewer wouldn’t see from the diff.
 
 ## Developer Certificate of Origin
 
 Slath uses the [Developer Certificate of Origin](https://developercertificate.org/)
 (DCO) instead of a contributor license agreement. By adding a
 `Signed-off-by` line to a commit, you certify that you wrote the change or
-otherwise have the right to submit it under the project's licenses:
+otherwise have the right to submit it under the project’s licenses:
 
 ```text
 Signed-off-by: Your Name <you@example.org>
 ```
 
-`git commit -s` adds the line for you. Use your real name or the name you're
-publicly known by. Commits without a sign-off can't be merged. To sign off
-commits you've already made, run `git rebase --signoff main` and force-push
+`git commit -s` adds the line for you. Use your real name or the name you’re
+publicly known by. Commits without a sign-off can’t be merged. To sign off
+commits you’ve already made, run `git rebase --signoff main` and force-push
 your branch.
 
 ## Licensing of contributions
@@ -117,22 +117,22 @@ AGPL crates.
 ## AI-assisted contributions
 
 You may use AI tools, such as code assistants and LLM agents, to help with
-your contribution, and you don't need to say that you did. The same rules
+your contribution, and you don’t need to say that you did. The same rules
 apply as for any other contribution:
 
-- **You're responsible for all of it.** You must understand every line you
+- **You’re responsible for all of it.** You must understand every line you
   submit and be able to explain and change it during review.
 - **The DCO still applies.** By signing off, you certify that you have the
-  right to submit the change under the project's licenses. Make sure your
-  tool doesn't reproduce code under incompatible terms.
+  right to submit the change under the project’s licenses. Make sure your
+  tool doesn’t reproduce code under incompatible terms.
 - **Check the result.** Run `just check`, read the diff yourself, and make
   sure the tests actually test the behavior.
-- **Respect reviewers' time.** Pull requests, issues, or review comments that
-  look generated and unchecked, such as changes the author doesn't understand,
+- **Respect reviewers’ time.** Pull requests, issues, or review comments that
+  look generated and unchecked, such as changes the author doesn’t understand,
   invented APIs, or unverified bug reports, are closed without detailed
   review.
 
 ## Getting help
 
-Ask in the issue or pull request you're working on. If you're stuck, say
-what you tried. That's always welcome.
+Ask in the issue or pull request you’re working on. If you’re stuck, say
+what you tried. That’s always welcome.
