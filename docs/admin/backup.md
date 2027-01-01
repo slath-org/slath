@@ -13,8 +13,8 @@ You can create a backup while the server is running:
 slath backup create --output /var/backups/slath/2026-11-01
 ```
 
-The command needs a folder that's empty or doesn't exist yet. Only the Slath
-user can read it afterwards. This is what you'll find in it:
+The command needs a folder that’s empty or doesn’t exist yet. Only the Slath
+user can read it afterwards. This is what you’ll find in it:
 
 | Path | Contents |
 | --- | --- |
@@ -22,25 +22,25 @@ user can read it afterwards. This is what you'll find in it:
 | `config.toml` | Your configuration, without passwords, secrets, and tokens |
 | `db/*.copy` | A consistent snapshot of the database |
 | `repos/<id>.git/` | Refs and objects of every repository |
-| `repos/<id>.refs` | The refs of a repository that uses Git's reftable format, with one `<object ID> <ref name>` line for each |
-| `trash/<id>.git/` | The same for deleted repositories that haven't been purged yet |
+| `repos/<id>.refs` | The refs of a repository that uses Git’s reftable format, with one `<object ID> <ref name>` line for each |
+| `trash/<id>.git/` | The same for deleted repositories that haven’t been purged yet |
 | `blobs/<aa>/<sha256>` | Attachments, files of releases, uploaded avatars, and logos, named by their SHA-256 |
 | `ci/logs/<run>/<job>.log`, `.index` | What CI jobs have printed, for as long as their runs are kept |
 
-Artifacts and caches of CI jobs aren't part of a backup. They can be large,
-they're only kept for some weeks, and a new run creates them again. After a
+Artifacts and caches of CI jobs aren’t part of a backup. They can be large,
+they’re only kept for some weeks, and a new run creates them again. After a
 restore, there are none.
 
 **The master key is never part of a backup, either.** Please back up the file
 from `secrets.master_key_file` (or `<data_dir>/instance.key`) separately, and
-keep it apart from the backups. If you lose it, a restored instance can't
+keep it apart from the backups. If you lose it, a restored instance can’t
 decrypt the stored secrets, and it signs everyone out.
 
 Slath removes the passwords from the copy of your configuration. If you want to
 keep them, use `--include-secrets`, but only if you store the backup as safely
 as the server itself.
 
-You don't need `pg_dump`, so it doesn't matter which version of the PostgreSQL
+You don’t need `pg_dump`, so it doesn’t matter which version of the PostgreSQL
 client you have.
 
 ### What happens to changes during a backup
@@ -54,23 +54,23 @@ The files of attachments and avatars are copied after the snapshot. Slath only
 deletes unused files after 24 hours (`limits.blob_grace_period`), so all files
 that the snapshot needs are still there. There are two exceptions, because
 these files are deleted at once: attachments that somebody removes, and files
-of a release that's withdrawn. If this happens during a backup, the backup may
+of a release that’s withdrawn. If this happens during a backup, the backup may
 mention them without containing them.
 
 ### Removed attachments in older backups
 
 If somebody removes an attachment, Slath deletes its file on the server. Older
 backups still contain it, and it comes back if you restore one of them. If an
-attachment was removed because it showed something that it shouldn't have, you
+attachment was removed because it showed something that it shouldn’t have, you
 should delete the backups from before or create them again. Otherwise, remove
 the attachment again after a restore.
 
 ### Backup formats
 
 There are two formats for backups. Format 1 is for repositories that store
-their refs in files, which is Slath's default. Every release since 0.3.0 can
+their refs in files, which is Slath’s default. Every release since 0.3.0 can
 restore it. The backup before an update also uses this format, so the previous
-release can always restore it. If a repository uses Git's reftable format, the
+release can always restore it. If a repository uses Git’s reftable format, the
 backup has format 2. You need Slath 0.5.0 or newer to restore it, and older
 releases refuse it. After a restore, each repository has the same ref format as
 before.
@@ -88,17 +88,17 @@ keep = 7             # newest scheduled backups to keep
 While it keeps working, the server writes backups with the name
 `scheduled-<time>` to `<data_dir>/backups`, which is the `backups` volume in
 Compose. After that, it deletes the oldest scheduled backups if there are more
-than you've set in `keep`. It doesn't touch other backups in this folder, such
+than you’ve set in `keep`. It doesn’t touch other backups in this folder, such
 as those from before an update.
 
-If a backup fails, nothing incomplete is left behind. You'll see the failure on
+If a backup fails, nothing incomplete is left behind. You’ll see the failure on
 the **Health** page of the administration and in `slath doctor`, and Slath
 tries again on the next day.
 
 ### Copy backups off the host
 
 If your backups are on the same disk as Slath, you lose them together with the
-disk. That's why you should copy them to another place, for example every night
+disk. That’s why you should copy them to another place, for example every night
 after the scheduled backup:
 
 ```sh
@@ -128,12 +128,12 @@ If you use Compose, please follow the steps [below](#restoring-with-compose)
 instead.
 
 Before it changes anything, Slath checks the whole backup. It stops if a file
-is missing, isn't listed, is a link, lies outside of the backup, or has the
-wrong checksum. It also stops if the database or the data directory isn't
+is missing, isn’t listed, is a link, lies outside of the backup, or has the
+wrong checksum. It also stops if the database or the data directory isn’t
 empty.
 
 After that, it loads the database and updates it to the current schema. It
-creates every repository again with Slath's own Git configuration, because it
+creates every repository again with Slath’s own Git configuration, because it
 never uses hooks or settings from a backup. Then it copies the objects, the
 refs, the files of attachments and avatars, and the logs of CI jobs. Git checks
 each name and object ID of a reftable repository, and the name of each file has
@@ -141,7 +141,7 @@ to match its content. In the end, Slath checks that no objects are missing,
 adjusts the database to the restored refs, and prints how many things it has
 restored next to the numbers in the manifest.
 
-If the stored secrets were encrypted with another master key than the one that's
+If the stored secrets were encrypted with another master key than the one that’s
 in place, you get a warning with the IDs of both keys. Please copy the right key
 to its place before you start Slath. `slath doctor` also tells you about it, as
 `keys.missing`.
@@ -152,7 +152,7 @@ still work, but you have to renew everything that was encrypted with it:
 - People have to set up their second factor again if they use an app for it. You
   can remove the old one with `slath admin reset-mfa`.
 - Webhooks and CI jobs need their secrets again.
-- CI jobs get their identities again once you've run
+- CI jobs get their identities again once you’ve run
   `slath admin replace-identity-keys`.
 - What agents have recorded about their work stays unreadable.
 
@@ -189,7 +189,7 @@ docker compose up -d --wait postgres
 ```
 
 Then copy the master key and the backup into the volumes. This way, they belong
-to Slath's user, even if the files on your machine belong to someone else:
+to Slath’s user, even if the files on your machine belong to someone else:
 
 ```sh
 docker compose run --rm --no-deps -T --entrypoint sh slath \
@@ -208,7 +208,7 @@ docker compose run --rm --no-deps slath \
 docker compose up -d
 ```
 
-If everything works, delete the copy, because Slath doesn't clean it up:
+If everything works, delete the copy, because Slath doesn’t clean it up:
 
 ```sh
 docker compose exec slath rm -r /var/lib/slath/backups/restore

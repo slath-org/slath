@@ -8,7 +8,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 Slath reads its configuration from `/etc/slath/slath.toml`. You only need a few
 settings to run it, and `slath setup` and the container image already write
 those for you. This page lists all settings with their defaults, so you can
-look up what you'd like to change.
+look up what you’d like to change.
 
 ## Changing a setting
 
@@ -39,7 +39,7 @@ After a change, check the result, and then restart Slath:
 slath config check
 ```
 
-If you've misspelled a setting, Slath doesn't ignore it. The check tells you
+If you’ve misspelled a setting, Slath doesn’t ignore it. The check tells you
 its name, and the server refuses to start. If you want to use a different file,
 name it with `--config`.
 
@@ -56,7 +56,7 @@ bytes or seconds.
 | `trusted_proxies` | Networks of your reverse proxies. Slath only believes them when they report where a request comes from (`X-Forwarded-For`) | `["127.0.0.1/32"]` |
 | `metrics_listen` | The address and port for [metrics](monitoring.md#metrics). An empty text turns them off, which is what the container image does | `"127.0.0.1:9100"` |
 | `robots_file` | A file with your own rules for [search engines](repositories.md#search-engines) | none |
-| `usercontent_url` | One more address that pages may load images from. Slath always serves files from `public_url`, so you usually don't need this | `""` |
+| `usercontent_url` | One more address that pages may load images from. Slath always serves files from `public_url`, so you usually don’t need this | `""` |
 
 ## `[database]`
 
@@ -73,9 +73,9 @@ others can often read the configuration or the environment.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| `data_dir` | The folder for repositories, attachments, and everything else that isn't in the database | `"/var/lib/slath"` |
+| `data_dir` | The folder for repositories, attachments, and everything else that isn’t in the database | `"/var/lib/slath"` |
 | `run_dir` | The folder for the socket that connects the SSH login with the server | `"/run/slath"` |
-| `socket_group` | The group that may use this socket, as a name or a number. It's the group of the [SSH login](install.md#users-and-permissions). Without it, only the server's own user can use the socket | none |
+| `socket_group` | The group that may use this socket, as a name or a number. It’s the group of the [SSH login](install.md#users-and-permissions). Without it, only the server’s own user can use the socket | none |
 
 ## `[secrets]`
 
@@ -93,7 +93,7 @@ how to replace the key.
 | --- | --- | --- |
 | `binary` | The Git program that Slath runs | `"/usr/bin/git"` |
 | `ssh_user` | The user name in clone URLs for SSH | `"git"` |
-| `ssh_host` | The host in clone URLs for SSH, if it isn't the one in `public_url` | `""` |
+| `ssh_host` | The host in clone URLs for SSH, if it isn’t the one in `public_url` | `""` |
 | `ssh_port` | The port in clone URLs for SSH. This is only for display, because sshd decides where it listens | `22` |
 
 ## `[auth]`
@@ -107,26 +107,26 @@ how to replace the key.
 | `session_idle_days` | After how many days without a visit people have to sign in again | `14` |
 | `session_absolute_days` | After how many days people have to sign in again in any case | `30` |
 | `users_can_create_orgs` | Whether everybody can create organizations. Otherwise, only administrators can | `true` |
-| `bot_token_default_days` | How long a new token of a [bot](accounts.md#bots) is valid if its owner doesn't choose anything else | `30` |
+| `bot_token_default_days` | How long a new token of a [bot](accounts.md#bots) is valid if its owner doesn’t choose anything else | `30` |
 | `bot_token_max_days` | The longest time that an owner can choose for the token of a bot | `90` |
 | `oidc` | Providers for [signing in with OpenID Connect](accounts.md#signing-in-with-openid-connect), each as a section `[[auth.oidc]]` | `[]` |
 
 ## `[smtp]`
 
-Without `host`, Slath doesn't send any [email](email.md).
+Without `host`, Slath doesn’t send any [email](email.md).
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| `host` | The mail server that sends Slath's messages | `""` |
+| `host` | The mail server that sends Slath’s messages | `""` |
 | `port` | Its port | `587` |
 | `tls` | How the connection is encrypted: `starttls`, `tls`, or `none` | `"starttls"` |
 | `username` | The user name, if the mail server requires one | `""` |
 | `password_file` | A file that contains the password | none |
-| `from` | The sender, for example `Slath <noreply@example.org>`. It's required if you've set `host` | `""` |
+| `from` | The sender, for example `Slath <noreply@example.org>`. It’s required if you’ve set `host` | `""` |
 
 ## `[ci]`
 
-You'll find more about these settings in [CI on your server](../ci/server.md).
+You’ll find more about these settings in [CI on your server](../ci/server.md).
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ You'll find more about these settings in [CI on your server](../ci/server.md).
 | `cache_retention_days` | After how many days an unused cache is deleted | `30` |
 | `action_sources` | Namespaces with [actions for everyone](../ci/actions.md) | `[]` |
 | `actions` | Repositories of [single actions](../ci/actions.md) | `{}` |
-| `script_inputs` | Additional inputs of actions that can't contain expressions, because the action runs them as code | `{}` |
+| `script_inputs` | Additional inputs of actions that can’t contain expressions, because the action runs them as code | `{}` |
 
 ## `[push_protection]`
 
@@ -157,7 +157,7 @@ explains the modes and the rules.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| `extra` | Patterns for more [sensitive paths](repositories.md#sensitive-paths) in all repositories. Bots can't change these files | `[]` |
+| `extra` | Patterns for more [sensitive paths](repositories.md#sensitive-paths) in all repositories. Bots can’t change these files | `[]` |
 
 ## `[import]`
 
@@ -219,7 +219,7 @@ update.
 
 ## `[log]`
 
-[Monitoring](monitoring.md#logs) explains what's in the logs.
+[Monitoring](monitoring.md#logs) explains what’s in the logs.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -237,7 +237,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `push_max_bytes` | The size of a push. It also applies to imports and to the archives that people download | `"2GiB"` |
-| `repo_soft_quota_bytes` | The size of a repository above which people get a warning after a push. With `0`, there's no warning | `0` |
+| `repo_soft_quota_bytes` | The size of a repository above which people get a warning after a push. With `0`, there’s no warning | `0` |
 | `push_feedback_timeout` | How long a push waits for its merge requests to be updated, so that it can tell people about them. After that, this goes on in the background | `"3s"` |
 | `git_max_concurrent` | How many Git processes run at the same time. `0` stands for twice the number of CPU cores | `0` |
 | `git_read_timeout` | How long Git can take to read something for a page, such as a folder, a file, or a diff | `"30s"` |
@@ -256,9 +256,9 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `render_max_file_bytes` | The largest file that is highlighted or shown as a document | `"1MiB"` |
-| `source_max_html_bytes` | The size of the page for a file. A longer file is shown without colors, and cut if that isn't enough | `"8MiB"` |
-| `commit_subject_max_bytes` | How much of a commit's subject and its author's name lists show | `"1KiB"` |
-| `tree_last_change_timeout` | How long a folder's page waits for the last change of each entry, before this goes on in the background | `"2s"` |
+| `source_max_html_bytes` | The size of the page for a file. A longer file is shown without colors, and cut if that isn’t enough | `"8MiB"` |
+| `commit_subject_max_bytes` | How much of a commit’s subject and its author’s name lists show | `"1KiB"` |
+| `tree_last_change_timeout` | How long a folder’s page waits for the last change of each entry, before this goes on in the background | `"2s"` |
 | `diff_max_files` | How many files a diff shows | `300` |
 | `diff_max_lines` | How many lines a diff shows in all its files together | `20000` |
 | `diff_intraline_max_line_bytes` | Up to which length of a line the changed words in it are marked | `1000` |
@@ -270,7 +270,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `code_search_lines` | How many lines a search can find | `1000` |
 | `code_search_file_bytes` | The largest file that a search reads | `"1MiB"` |
 | `code_searches` | How many searches run at the same time | `4` |
-| `diagram_max_source_bytes` | The size of a Mermaid diagram's source. A larger one is shown as code | `"32KiB"` |
+| `diagram_max_source_bytes` | The size of a Mermaid diagram’s source. A larger one is shown as code | `"32KiB"` |
 | `diagrams_per_document` | How many diagrams are drawn in a document | `20` |
 | `diagram_render_timeout` | How long drawing all diagrams of a document can take | `"1s"` |
 | `path_classes_tree_max_files` | How many files Slath looks at when it suggests [path classes](../user/review-rules.md#facts) | `100000` |
@@ -286,8 +286,8 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `image_max_pixels` | The number of pixels of an uploaded image, counting all frames of an animation | `40000000` |
 | `image_max_concurrent` | How many images Slath processes at the same time | `2` |
 | `avatar_max_bytes` | The size of an uploaded [avatar](repositories.md#avatars) | `"5MiB"` |
-| `logo_max_bytes` | The size of your server's [logo](appearance.md) | `"1MiB"` |
-| `blob_grace_period` | How long an unused file is kept before it's deleted | `"24h"` |
+| `logo_max_bytes` | The size of your server’s [logo](appearance.md) | `"1MiB"` |
+| `blob_grace_period` | How long an unused file is kept before it’s deleted | `"24h"` |
 | `release_asset_bytes` | The size of a file of a [release](../user/releases.md) | `"2GiB"` |
 | `release_assets` | How many files a release can have | `100` |
 | `issue_templates` | How many [templates](../user/templates.md) a repository can have | `50` |
@@ -297,7 +297,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `review_max_commits` | How many commits of a merge request or a push Slath looks at one by one | `250` |
-| `mr_list_readiness_rebuilds` | How many merge requests a [list](repositories.md#merge-request-lists) checks again before it's shown | `100` |
+| `mr_list_readiness_rebuilds` | How many merge requests a [list](repositories.md#merge-request-lists) checks again before it’s shown | `100` |
 | `saved_views_per_repo` | How many views of the list a person can save per repository | `20` |
 | `mr_group_members` | How many merge requests can be linked in a group | `10` |
 | `merge_queue_candidates` | How many changes a [merge queue](../user/merging.md#merge-queue) tests at the same time | `5` |
@@ -330,11 +330,11 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `brief_max_bytes` | The size of a change brief | `"64KiB"` |
 | `brief_item_media` | How many images an item of a brief can show | `10` |
 | `brief_revision_media` | How many images all briefs of a revision can show together | `50` |
-| `instructions_max_bytes` | How much text of a repository's instruction files an agent gets at once | `"256KiB"` |
+| `instructions_max_bytes` | How much text of a repository’s instruction files an agent gets at once | `"256KiB"` |
 | `instructions_max_files` | How many of these files it gets at once | `100` |
-| `scope_tree_max_paths` | How many paths of a work order's scope an agent gets at once | `10000` |
+| `scope_tree_max_paths` | How many paths of a work order’s scope an agent gets at once | `10000` |
 | `iteration_interdiff_max_bytes` | The size of a comparison between two versions in an answer to an agent | `"1MiB"` |
-| `failure_log_lines` | How many lines from the end of a failed job's log an agent gets | `100` |
+| `failure_log_lines` | How many lines from the end of a failed job’s log an agent gets | `100` |
 | `failure_log_bytes` | How much text this can be | `"8KiB"` |
 
 ### CI
@@ -343,9 +343,9 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | --- | --- | --- |
 | `ci_refs_per_push` | How many branches and tags of one push can start workflows. If a push has more, only the default branch does | `20` |
 | `ci_attempts_per_run` | How often a run can be started | `20` |
-| `ci_input_chars` | How long the inputs of a workflow can be that's started by hand, in characters | `65535` |
+| `ci_input_chars` | How long the inputs of a workflow can be that’s started by hand, in characters | `65535` |
 | `ci_changed_tests` | How many files `slath.changed_tests` can contain. If there are more, the list is empty | `1000` |
-| `ci_log_bytes` | The size of a job's log | `"64MiB"` |
+| `ci_log_bytes` | The size of a job’s log | `"64MiB"` |
 | `ci_report_bytes` | How much of a log a runner can send at once | `"1MiB"` |
 | `ci_output_bytes` | The size of all outputs of a job together | `"1MiB"` |
 | `ci_artifact_bytes` | The size of an artifact | `"1GiB"` |
@@ -357,7 +357,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `ci_secret_bytes` | The size of a secret | `"48KiB"` |
 | `ci_variable_bytes` | The size of a variable | `"4KiB"` |
 | `ci_repositories_per_secret` | How many repositories can be chosen for a secret of an organization | `500` |
-| `ci_task_wait` | How long a runner's question for a job waits until there is one | `"30s"` |
+| `ci_task_wait` | How long a runner’s question for a job waits until there is one | `"30s"` |
 
 ### Accounts and the API
 
@@ -376,7 +376,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `reports_per_day` | How many [private reports](../user/private-reports.md) an account can file per day | `10` |
 | `content_reports_per_day` | How many things an account can report to you per day, as described under [Spam and abuse](accounts.md#spam-and-abuse) | `20` |
 | `content_report_days` | After how many days a resolved report is deleted | `90` |
-| `new_account_days` | For how many days a stranger's account counts as new. With `0`, the next three limits don't apply | `3` |
+| `new_account_days` | For how many days a stranger’s account counts as new. With `0`, the next three limits don’t apply | `3` |
 | `new_account_items_per_day` | How many issues and merge requests a new account can open per day | `10` |
 | `new_account_comments_per_day` | How many comments and reviews it can write per day | `50` |
 | `new_account_repositories_per_day` | How many repositories it can create per day | `10` |

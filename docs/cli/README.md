@@ -15,8 +15,8 @@ These commands need the configuration, so run them as the user `slath`:
 `sudo -u slath slath admin create-user …`. Only `slath setup` needs root
 privileges. With Docker Compose, the same is
 `docker compose exec slath slath admin create-user …`, or
-`docker compose run --rm slath admin create-user …` while the server isn't
-running. If your configuration isn't in `/etc/slath/slath.toml`, name it with
+`docker compose run --rm slath admin create-user …` while the server isn’t
+running. If your configuration isn’t in `/etc/slath/slath.toml`, name it with
 `--config` or in the variable `SLATH_CONFIG`.
 
 | Command | What it does |
@@ -37,9 +37,9 @@ And these are for people, bots, and keys:
 | Command | What it does |
 |---|---|
 | `slath admin create-user`, `delete-user` | Creates and deletes an [account](../admin/accounts.md) |
-| `slath admin reset-password`, `reset-mfa`, `add-email` | Helps somebody who can't sign in anymore, or whose address you want to confirm yourself |
+| `slath admin reset-password`, `reset-mfa`, `add-email` | Helps somebody who can’t sign in anymore, or whose address you want to confirm yourself |
 | `slath admin create-bot`, `slath admin bot` | Creates a [bot](../user/bots.md), and stops or freezes bots |
-| `slath admin apply` | Creates everything that's in a [file](../admin/bootstrap.md) |
+| `slath admin apply` | Creates everything that’s in a [file](../admin/bootstrap.md) |
 | `slath admin gen-key`, `rotate-key` | Creates a [master key](../admin/secrets.md), and encrypts all secrets with a new one. `--batch` says how many at a time |
 | `slath admin replace-identity-keys` | Replaces the keys that sign the [identities of CI jobs](../ci/identities.md) |
 | `slath admin send-test-email` | Sends an [email](../admin/email.md) to see if this works |
@@ -53,7 +53,7 @@ they do.
 
 ## In a repository
 
-You can use these on your own computer. They don't need a server or a
+You can use these on your own computer. They don’t need a server or a
 configuration:
 
 | Command | What it does |
@@ -67,8 +67,8 @@ configuration:
 
 Most commands have the option `--output json` (`--output-format json` for
 backups, because `--output` is the folder there). They then print one JSON
-document, and `slath ci run` one per line while it's working. If a command
-fails, its exit code isn't zero.
+document, and `slath ci run` one per line while it’s working. If a command
+fails, its exit code isn’t zero.
 
 For the following commands, a [JSON Schema](https://json-schema.org/) describes
 this document. You can rely on these: later versions only add fields. If we
@@ -94,7 +94,7 @@ ever have to rename or remove one, the upgrade notes say so.
 | `slath admin bot` | [admin-bot.schema.json](admin-bot.schema.json) |
 | `slath admin background-migrations` | [admin-background-migrations.schema.json](admin-background-migrations.schema.json) |
 
-The commands of `slath admin` print `"ok": true` if they've worked, and
+The commands of `slath admin` print `"ok": true` if they’ve worked, and
 otherwise `{"ok": false, "error": "…"}`. With `rotate-key`, `false` can also
 mean that some secrets are still encrypted with the old key. `gen-key` only
 prints the key.

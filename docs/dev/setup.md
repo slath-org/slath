@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Developer setup
 
-This guide takes you from an empty Linux machine to a Slath that you've built
+This guide takes you from an empty Linux machine to a Slath that you’ve built
 yourself, with all checks green. If you want to contribute, also read
 [CONTRIBUTING.md](https://github.com/slath-org/slath/blob/main/CONTRIBUTING.md),
 and [Architecture](architecture.md) for how everything fits together.
@@ -79,7 +79,7 @@ just web                        # the scripts and styles of the pages
 cargo run -p slath -- serve
 ```
 
-In a second terminal, where you've also set `SLATH_CONFIG`, create an account.
+In a second terminal, where you’ve also set `SLATH_CONFIG`, create an account.
 The command prints a password, and you can then sign in at
 <http://localhost:3000>:
 
@@ -88,7 +88,7 @@ cargo run -p slath -- admin create-user --admin --username ada
 ```
 
 Git works over HTTP with this server, but not over SSH, because this needs
-accounts of its own on the machine. If you'd rather have a server that already
+accounts of its own on the machine. If you’d rather have a server that already
 contains people, code, and merge requests, use `just docs-screenshots --serve`.
 For emails, `just dev-mail` starts a server that catches them. It listens for
 SMTP on `127.0.0.1:1025` (with `tls = "none"`), and you can read them at
@@ -96,7 +96,7 @@ SMTP on `127.0.0.1:1025` (with `tls = "none"`), and you can read them at
 
 ## Useful recipes
 
-`just --list` shows all recipes. You'll need these most often:
+`just --list` shows all recipes. You’ll need these most often:
 
 | Recipe | What it does |
 |---|---|
@@ -105,7 +105,7 @@ SMTP on `127.0.0.1:1025` (with `tls = "none"`), and you can read them at
 | `just fmt` | Formats the code |
 | `just web` | Builds the scripts and styles after a change in `web/src` |
 | `just migrate` | Applies your new migration to the development database |
-| `just sqlx-prepare` | Writes down the queries after you've changed one, so that Slath can be built without a database |
+| `just sqlx-prepare` | Writes down the queries after you’ve changed one, so that Slath can be built without a database |
 | `just dev-db-stop`, `just dev-db-reset` | Stops the database, or deletes it |
 | `just hooks` | Checks the workflows with zizmor whenever you commit a change to `.github/` |
 
@@ -113,7 +113,7 @@ SMTP on `127.0.0.1:1025` (with `tls = "none"`), and you can read them at
 
 To try CI with your own server, add `enabled = true` under `[ci]` to its
 configuration and start it again. Then write a `runner.toml` for the runner, so
-that it doesn't need any folders of the system. What's commented out is
+that it doesn’t need any folders of the system. What’s commented out is
 optional:
 
 ```toml
@@ -141,9 +141,9 @@ slath-runner --config runner.toml register http://127.0.0.1:3000 --token TOKEN
 slath-runner --config runner.toml run
 ```
 
-If a job doesn't start, `slath-runner --config runner.toml doctor` says why.
+If a job doesn’t start, `slath-runner --config runner.toml doctor` says why.
 
-The runner copies itself into the container of each job, so it mustn't need any
+The runner copies itself into the container of each job, so it mustn’t need any
 shared libraries. A normal `cargo build` makes one that does.
 `just test-runner` leaves the right one in `target/static`. You can also use
 `register --host` to run jobs without a container. They can then do everything

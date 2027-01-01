@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Email
 
 Slath sends emails to verify accounts, to reset passwords, and to notify
-people. If you don't set up an SMTP relay, Slath hides these features, and an
+people. If you don’t set up an SMTP relay, Slath hides these features, and an
 administrator has to reset passwords instead.
 
 Add the relay to your configuration like this:
@@ -26,10 +26,10 @@ unencrypted connection. Please only use `none` if the relay runs on the same
 machine. The file with the password should only be readable for the user
 `slath`.
 
-A background job sends the messages. If there's a temporary problem, it tries
+A background job sends the messages. If there’s a temporary problem, it tries
 again with increasing delays, up to 8 times in total. If the problem is
-permanent, for example because the recipient doesn't exist, it doesn't try
-again. You'll find messages that couldn't be sent as dead jobs under
+permanent, for example because the recipient doesn’t exist, it doesn’t try
+again. You’ll find messages that couldn’t be sent as dead jobs under
 **Administration → Health**.
 
 To check your settings, send yourself a test message:
@@ -41,8 +41,8 @@ slath admin send-test-email --to you@example.org
 You can also do this under **Administration → Health**, in the section **Test
 email**.
 
-Some messages contain links that work only once. That's why Slath encrypts all
-messages with the master key while they're waiting to be sent.
+Some messages contain links that work only once. That’s why Slath encrypts all
+messages with the master key while they’re waiting to be sent.
 
 ## Review reminders
 
@@ -55,7 +55,7 @@ review](../user/review-rules.md#review-after-landing) and that nobody has
 looked at since.
 
 Reminders are normal notifications, so they appear in the inbox, and people
-also get them by email if they've turned that on. You can change how often
+also get them by email if they’ve turned that on. You can change how often
 Slath checks for them, and how many merge requests it looks at each time:
 
 ```toml

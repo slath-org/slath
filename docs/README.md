@@ -12,7 +12,7 @@ read them in this order, or follow **Next** at the end of each page.
 ## Evaluate
 
 - [Evaluating Slath](start/evaluating.md): what Slath is for, a sandbox
-  to try it in, and what it doesn't do yet.
+  to try it in, and what it doesn’t do yet.
 
 ## Install
 
@@ -55,7 +55,7 @@ read them in this order, or follow **Next** at the end of each page.
   who can do what.
 - [Browsing code](user/code.md): folders, files, documents, history, and
   blame.
-- [Issues](user/issues.md): keeping track of what's broken or should change,
+- [Issues](user/issues.md): keeping track of what’s broken or should change,
   and finding it again.
 - [Writing texts](user/writing.md): the editor, links to people and issues,
   and attachments.
@@ -65,7 +65,7 @@ read them in this order, or follow **Next** at the end of each page.
 - [Stacks](user/stacks.md): merge requests of several commits that build on each
   other.
 - [Changes and their versions](user/changes.md): how Slath recognizes a commit that
-  you've rewritten.
+  you’ve rewritten.
 - [Reviewing](user/reviewing.md): reading a change, commenting on it, and what an
   approval counts for.
 - [Merging](user/merging.md): the ways to land a change, and testing changes together
@@ -78,9 +78,9 @@ read them in this order, or follow **Next** at the end of each page.
   how much review it needs.
 - [Templates](user/templates.md): what new issues and merge requests
   start from.
-- [Forks](user/forks.md): contributing to repositories you can't push to.
+- [Forks](user/forks.md): contributing to repositories you can’t push to.
 - [Merge requests from outside](user/outside.md): looking at the work of strangers
-  before it takes up anybody's time.
+  before it takes up anybody’s time.
 - [Projects](user/projects.md): the parts of a monorepo.
 - [Releases](user/releases.md): giving a tag notes and files to download.
 - [Private reports](user/private-reports.md): hearing of security problems
@@ -103,8 +103,8 @@ read them in this order, or follow **Next** at the end of each page.
 - [Releasing from CI](ci/releases.md): building and publishing files when
   you push a tag.
 - [Security of CI](ci/security.md): whose code runs where, and what a
-  container doesn't protect you from.
-- [How Slath's CI compares](ci/comparison.md): to GitHub Actions and other
+  container doesn’t protect you from.
+- [How Slath’s CI compares](ci/comparison.md): to GitHub Actions and other
   systems, and why Slath has its own runner.
 - [Bots](user/bots.md): accounts for programs, with their own tokens and
   limits.
@@ -126,7 +126,7 @@ read them in this order, or follow **Next** at the end of each page.
   audit log.
 - [Diagnosing an installation](admin/doctor.md): what `slath doctor` checks.
 - [Operating runners](ci/runner-operation.md): whether jobs wait, and what
-  to do if one doesn't start.
+  to do if one doesn’t start.
 - [Backup and restore](admin/backup.md)
 - [Upgrading Slath](admin/upgrading.md)
 

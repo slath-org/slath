@@ -12,7 +12,7 @@ true when you change the database, the configuration, or how repositories are
 stored.
 
 The versions 0.1 and 0.2 were previews. Slath refuses to upgrade them and says
-what to do instead, so you don't have to think of them.
+what to do instead, so you don’t have to think of them.
 
 ## Upgrade notes
 
@@ -45,8 +45,8 @@ replacement = "ci.max_concurrent_per_repo"
 removal = "2.0.0"
 ```
 
-A key that Slath doesn't know is an error. `just upgrade-notes` checks that
-there's a file for each release, and the release workflow checks the one of the
+A key that Slath doesn’t know is an error. `just upgrade-notes` checks that
+there’s a file for each release, and the release workflow checks the one of the
 new release.
 
 ## Changing the database
@@ -56,17 +56,17 @@ setting `schema_info.version` to this number, and `REQUIRED_SCHEMA` in
 `crates/db/src/lib.rs` has to be the same. `0100_baseline.sql` is where every
 installation starts.
 
-- Never change a migration that's part of a release. Some servers have already
-  run it, and they'd then differ from the others. Write a new one instead.
-- A migration has to be fast, because the server is down while it runs. Don't
-  rewrite large tables, and don't fill in values for existing rows.
+- Never change a migration that’s part of a release. Some servers have already
+  run it, and they’d then differ from the others. Write a new one instead.
+- A migration has to be fast, because the server is down while it runs. Don’t
+  rewrite large tables, and don’t fill in values for existing rows.
 - If existing rows need a value, write a background migration for it. It does
   its work in small steps while the server is running, and has to be able to go
   on after an interruption.
 - If you want to rename or remove a column, do it over two releases. The first
   one adds the new column and writes both, and the second removes the old one.
 
-Each migration runs in one transaction. If yours can't, for example because of
+Each migration runs in one transaction. If yours can’t, for example because of
 `CREATE INDEX CONCURRENTLY`, begin the file with `-- no-transaction` and
 make sure that it can be run twice.
 
@@ -84,7 +84,7 @@ Slath still accepts the old name then, with a warning, and
 releases since 0.3.0 are in `tests/fixtures/config/`, and a test makes sure
 that they still work.
 
-## Changing Git's settings for repositories
+## Changing Git’s settings for repositories
 
 Every repository on the server has a configuration for Git. If you change it,
 edit `REPO_CONFIG` in `crates/git/src/storage.rs` and increase
@@ -94,7 +94,7 @@ then applies it to the repositories that exist already.
 ## Testing upgrades
 
 - `tests/ops/upgrade.rs` upgrades databases from `tests/fixtures/schema/`.
-  There's one for each release, `baseline.sql` for the beginning, and
+  There’s one for each release, `baseline.sql` for the beginning, and
   `preview/v0.2.0.sql` to test that previews are refused.
 - `just upgrade-matrix` is the real thing. It builds every release since 0.3.0,
   fills a server with data, and upgrades it. It also interrupts the upgrade at

@@ -15,17 +15,17 @@ slath admin apply seed.toml
 slath admin apply seed.toml --output json
 ```
 
-You can run the same file as often as you like. Slath only creates what's
+You can run the same file as often as you like. Slath only creates what’s
 missing and leaves everything else as it is, so the second run reports
 `0 changes`. There are two exceptions: if the file sets `work_orders_only` for
 a bot or a role for a collaborator, Slath changes the existing value to match.
 It never deletes or renames anything.
 
-If Slath can't apply an entry, the command stops with an error. Everything it
+If Slath can’t apply an entry, the command stops with an error. Everything it
 has done before that stays, so you can fix the file and run the command again.
 
 The audit log records each change as an action of the account that owns what
-was created. For a repository, that's the owner of its namespace. Each run that
+was created. For a repository, that’s the owner of its namespace. Each run that
 changes something also adds one `admin.apply` entry.
 
 ## The file
@@ -63,22 +63,22 @@ days = 30                             # optional
 file = "secrets/bot-token"
 ```
 
-Paths are relative to the file. If the file contains a key that Slath doesn't
+Paths are relative to the file. If the file contains a key that Slath doesn’t
 know, you get an error.
 
 For users, you can set `password_file`. If this file exists, Slath reads the
 password from it. Otherwise, it generates a password and writes it to the file.
 If you leave out `password_file`, Slath prints the generated password once.
 
-Organizations get all the owners and members from the list who aren't in them
+Organizations get all the owners and members from the list who aren’t in them
 yet. People who are already in an organization keep their role.
 
-Bots are created for their owner. If there's already a bot with the same name
+Bots are created for their owner. If there’s already a bot with the same name
 that belongs to someone else, you get an error.
 
 Repositories are created by the owner of their namespace. For an organization,
-that's its first owner. The collaborators from the list get the role that
-you've set, even if they had a different one before.
+that’s its first owner. The collaborators from the list get the role that
+you’ve set, even if they had a different one before.
 
 Tokens follow the rules for [bot tokens](../user/bots.md#tokens) or personal
 tokens. The tokens of people never expire unless you set `days`, and only site

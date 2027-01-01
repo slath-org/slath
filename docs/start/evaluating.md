@@ -6,11 +6,11 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Evaluating Slath
 
 Slath is a code forge that you run yourself. It combines Git hosting, merge
-requests with code review, issues, and an API in a single program. It's made for
+requests with code review, issues, and an API in a single program. It’s made for
 teams where some people use Git and others use
 [Jujutsu](https://jj-vcs.github.io/jj/) (jj). Everyone pushes with the normal
 commands of their own tool, nobody has to set up anything on their computer, and
-all of them see the same pages. Slath also works well if you're on your own and
+all of them see the same pages. Slath also works well if you’re on your own and
 just want to use `git push`.
 
 ## Is it for you?
@@ -22,8 +22,8 @@ Slath could be a good choice if one of these matters to you:
   versions, and you can compare them with each other. An approval stays valid as
   long as the patch of the change stays the same, no matter whether someone has
   rebased it with Git or jj.
-- You want a forge that's easy to run. A small installation only needs Slath,
-  PostgreSQL, Git, and OpenSSH. It doesn't load anything from other sites, and
+- You want a forge that’s easy to run. A small installation only needs Slath,
+  PostgreSQL, Git, and OpenSSH. It doesn’t load anything from other sites, and
   it comes with its own documentation at `/-/docs/`.
 - You want to be able to check the work of AI agents. With [bots and work
   orders](../user/agents.md), you give them limited access that you can take
@@ -32,13 +32,13 @@ Slath could be a good choice if one of these matters to you:
 - You work with a monorepo. [Projects](../user/projects.md) divide a large
   repository into parts with their own owners and required checks.
 
-There are also some things that Slath can't do yet:
+There are also some things that Slath can’t do yet:
 
-- It doesn't run CI jobs. Slath shows statuses and annotations from other
+- It doesn’t run CI jobs. Slath shows statuses and annotations from other
   systems, and you can require them before a merge. Its own CI comes with the
   next release, and you can already read [how it compares](../ci/comparison.md)
   to other systems.
-- Its interfaces aren't stable yet. You can update every release since 0.3 in
+- Its interfaces aren’t stable yet. You can update every release since 0.3 in
   place, but before 1.0, a minor release may still change the API or the
   configuration. Please read the changelog before you update.
 
@@ -46,8 +46,8 @@ There are also some things that Slath can't do yet:
 
 The agent sandbox starts a temporary Slath on your computer with Docker or
 Podman. It already contains an administrator, an organization, and a
-repository. Please don't use it in production, because its database password is
-always the same and it doesn't use TLS. You'll find it in
+repository. Please don’t use it in production, because its database password is
+always the same and it doesn’t use TLS. You’ll find it in
 `deploy/compose/agent-sandbox/` in the repository, and in the
 `slath-compose-<version>.tar.gz` of each release.
 
@@ -76,5 +76,5 @@ If you want to remove the sandbox and its data, run `docker compose down -v`.
 
 ## Next
 
-When you're ready to use Slath for real, [install it](../admin/install.md) with
+When you’re ready to use Slath for real, [install it](../admin/install.md) with
 Docker Compose, or on a Linux machine with systemd.

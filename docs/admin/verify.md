@@ -10,12 +10,12 @@ from us. Please do this before you install Slath, and again before each update.
 
 The release workflow signs the binaries, `SHA256SUMS`, the Compose bundle, and
 the container image with Sigstore. From 0.5.0 on, it also signs `slath-runner`.
-It uses its own GitHub identity for this, so there's no long-lived key that
+It uses its own GitHub identity for this, so there’s no long-lived key that
 someone could steal. The signature also contains the provenance of a file,
 which says which workflow has built it, and from which tag and commit.
 
-A valid signature proves that Slath's release workflow has built the file from
-the release tag. It doesn't prove that the code has no bugs.
+A valid signature proves that Slath’s release workflow has built the file from
+the release tag. It doesn’t prove that the code has no bugs.
 
 ## With the GitHub CLI
 
@@ -48,7 +48,7 @@ because the signature of an older release is valid, too.
 
 You can also verify files on a machine without access to the internet. Each
 release has a signature bundle, `slath-<version>.sigstore.json`. On a machine
-that is online, download it together with the files. You also need Sigstore's
+that is online, download it together with the files. You also need Sigstore’s
 trusted root, but only once:
 
 ```sh
@@ -79,6 +79,6 @@ cosign verify-blob-attestation --new-bundle-format \
 
 ## Checksums
 
-`SHA256SUMS` contains the checksums of all published files, and it's signed as
-well. Once you've verified it, you can check the files that you've downloaded
+`SHA256SUMS` contains the checksums of all published files, and it’s signed as
+well. Once you’ve verified it, you can check the files that you’ve downloaded
 with `sha256sum -c --ignore-missing SHA256SUMS`.

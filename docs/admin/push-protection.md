@@ -32,7 +32,7 @@ flowchart TD
 ```
 
 Slath applies the settings of a repository to every supported way into it,
-before new content becomes visible. This doesn't mean that a secret can never
+before new content becomes visible. This doesn’t mean that a secret can never
 get in. The rules find known formats and not every secret, and there are some
 exceptions on purpose: the modes `warn` and `off`, allowances, the allowlist,
 and imports, where Slath only reports what it finds.
@@ -46,12 +46,12 @@ IDs of the rules and the fingerprints, but no secret, file name, or excerpt.
 
 Slath only scans what a push adds to the repository. This includes the files of
 the new commits, their messages, and the messages of new annotated tags. It
-skips binary files, and it never scans content again that's already in the
+skips binary files, and it never scans content again that’s already in the
 repository.
 
 For merge requests from forks, the settings of the target repository apply, no
 matter which mode the fork has. If someone pushes to the branch in the fork,
-Slath first checks what this would add to the target, and it doesn't copy
+Slath first checks what this would add to the target, and it doesn’t copy
 anything until the check has passed. If it finds a secret that blocks the push,
 the merge request stays at its previous revision. It lists the findings without
 showing the secrets, and people who can write to the target get links to allow
@@ -84,22 +84,22 @@ remote: slath:     https://git.example.org/team/app/-/secret-scan/allow?fingerpr
 ```
 
 The output never contains the full secret. Please revoke the secret even if
-you've removed it from your commits, because it has already left your machine.
+you’ve removed it from your commits, because it has already left your machine.
 
 ## False positives and fixtures
 
-Sometimes Slath finds something that isn't a real secret. There are three ways
+Sometimes Slath finds something that isn’t a real secret. There are three ways
 to deal with this.
 
-If it's a single finding, someone who can write to the repository can open the
+If it’s a single finding, someone who can write to the repository can open the
 link from the rejection. There, they can allow the finding for 1, 7, or 30 days
-and give a reason if they like. After that, you can push again. You don't need
+and give a reason if they like. After that, you can push again. You don’t need
 any push options, so this also works with jj. The allowance only covers this
 one value in this repository, which Slath recognizes by its fingerprint. The
 page lists all current allowances, and the audit log records each of them
-(`secret_scan.allow`). Bots can't allow findings. If you want a second person
+(`secret_scan.allow`). Bots can’t allow findings. If you want a second person
 to decide, turn on **Only administrators may allow findings** next to the mode.
-Writers still get the link then, but they can't use it.
+Writers still get the link then, but they can’t use it.
 
 If you want to allow something permanently, add the file
 `.slath/secret-scan.toml` to the default branch:
@@ -113,7 +113,7 @@ If you want to allow something permanently, add the file
   fingerprint = "9b1f0c3e5a7d2b4f6e8a0c2d4f6b8a0e"   # from a rejection link
   ```
 
-Slath only reads this file from the default branch, so a push can't allow
+Slath only reads this file from the default branch, so a push can’t allow
 itself. If you add an entry together with the secret, it has no effect. Merge
 the entry first, for example in a merge request of its own.
 
@@ -130,7 +130,7 @@ Some repositories contain things that look like secrets for a good reason, for
 example test keys and certificates, tests for scanner rules, material for
 security training, or honeytokens. Push protection only decides what gets into
 a repository. Slath never changes or hides anything in its views, diffs, raw
-files, archives, forks, or backups. Here's how you can work with such a
+files, archives, forks, or backups. Here’s how you can work with such a
 repository:
 
 1. The best way is to start with the allowlist. Add the paths of your fixtures
@@ -148,36 +148,36 @@ repository:
    ```
 
    Everybody who may allow findings can use this link. These are the writers,
-   or only the administrators if you've turned on **Only administrators may
-   allow findings**. They have to confirm that it's them, and neither bots nor
+   or only the administrators if you’ve turned on **Only administrators may
+   allow findings**. They have to confirm that it’s them, and neither bots nor
    tokens can do it. They enter one reason and choose 1, 7, or 30 days for all
    findings. The audit log records this as a single `secret_scan.allow_push`
    with all fingerprints. The link is valid for 24 hours, and the links of the
    single findings lead to it as well. Both pages say what each finding is (for
-   example "OpenSSH private key") and where it is (file, line, and commit), but
+   example “OpenSSH private key”) and where it is (file, line, and commit), but
    never show the secret.
 
 3. Forks copy the history without scanning it again, and they also get the
-   allowlist, because it's on the default branch.
+   allowlist, because it’s on the default branch.
 
 4. When you import a repository, Slath counts the findings separately that the
-   allowlist on its default branch covers. You'll find them as
+   allowlist on its default branch covers. You’ll find them as
    `secret_findings_allowed` in the report, and on the front page as allowed by
-   the repository. They aren't counted as secrets that you have to revoke.
+   the repository. They aren’t counted as secrets that you have to revoke.
 
-If you've set `minimum = "block"` for the whole site, nobody can choose the
+If you’ve set `minimum = "block"` for the whole site, nobody can choose the
 mode `off`. Use paths in the allowlist for your fixtures instead.
 
 ## Modes
 
 Administrators of a repository can choose its mode under **Settings → General →
-Push protection**. They have to confirm that it's them before they can change
+Push protection**. They have to confirm that it’s them before they can change
 it.
 
 - With **block**, which is the default, findings of `block` rules reject the
   push, and findings of `warn` rules are printed as warnings.
 - With **warn**, all findings are printed as warnings, and nothing is rejected.
-- With **off**, Slath doesn't scan pushes.
+- With **off**, Slath doesn’t scan pushes.
 
 In the configuration of the site, you can set a minimum for all repositories:
 
@@ -188,8 +188,8 @@ minimum = "block"   # off (default) | warn | block
 
 ## Limits
 
-The scan has limits, so that a huge push can't keep the server busy. If Slath
-can't finish a scan in `block` mode, it rejects the push and tells you which
+The scan has limits, so that a huge push can’t keep the server busy. If Slath
+can’t finish a scan in `block` mode, it rejects the push and tells you which
 limit was reached. An administrator can then raise the limit:
 
 ```toml
@@ -207,8 +207,8 @@ for a scan only grows linearly with the length of the text.
 
 | Rule | Tier | Finds |
 |---|---|---|
-| `slath-token` | block | Slath's own tokens (`slath_pat_`, `slath_bot_`, `slath_tsk_`, `slath_rnr_`), exactly, by prefix and checksum |
-| `private-key` | block | PEM private key blocks with key material (RSA, DSA, EC, OpenSSH, PGP, PKCS #8); findings name the key type, such as "OpenSSH private key" |
+| `slath-token` | block | Slath’s own tokens (`slath_pat_`, `slath_bot_`, `slath_tsk_`, `slath_rnr_`), exactly, by prefix and checksum |
+| `private-key` | block | PEM private key blocks with key material (RSA, DSA, EC, OpenSSH, PGP, PKCS #8); findings name the key type, such as “OpenSSH private key” |
 | `github-token` | block | GitHub tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`) |
 | `github-fine-grained-token` | block | GitHub fine-grained tokens (`github_pat_`) |
 | `gitlab-token` | block | GitLab personal access tokens (`glpat-`) |
