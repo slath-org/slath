@@ -105,6 +105,7 @@ mod outside;
 mod owner_checks;
 mod owners;
 mod partial_landing;
+mod partial_updates;
 mod path_classes;
 mod people_leaving;
 mod projects;
