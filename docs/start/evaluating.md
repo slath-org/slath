@@ -23,8 +23,9 @@ Slath could be a good choice if one of these matters to you:
   long as the patch of the change stays the same, no matter whether someone has
   rebased it with Git or jj.
 - You want a forge that’s easy to run. A small installation only needs Slath,
-  PostgreSQL, Git, and OpenSSH. It doesn’t load anything from other sites, and
-  it comes with its own documentation at `/-/docs/`.
+  PostgreSQL, Git, and OpenSSH. Its pages don’t load fonts, scripts, or
+  anything else from other sites, and it comes with its own documentation at
+  `/-/docs/`.
 - You want to be able to check the work of AI agents. With [bots and work
   orders](../user/agents.md), you give them limited access that you can take
   back at any time. Merge requests also keep what an agent claims separate from
@@ -48,8 +49,9 @@ The agent sandbox starts a temporary Slath on your computer with Docker or
 Podman. It already contains an administrator, an organization, and a
 repository. Please don’t use it in production, because its database password is
 always the same and it doesn’t use TLS. You’ll find it in
-`deploy/compose/agent-sandbox/` in the repository, and in the
-`slath-compose-<version>.tar.gz` of each release.
+`deploy/compose/agent-sandbox/` in the repository, and in
+`compose/agent-sandbox/` in the `slath-compose-<version>.tar.gz` of each
+release.
 
 ```sh
 cd deploy/compose/agent-sandbox
@@ -68,7 +70,11 @@ Open <http://127.0.0.1:3080> and sign in as `ada`. The password is in
    the second revision. The guide on [stacks](../user/stacks.md) explains how
    this works.
 4. Review the merge request change by change, and merge it.
-5. Let an agent work with the bots of the sandbox. You can read where their
+5. Try CI, which is already switched on here. Under **Settings → CI → Add a
+   runner**, your repository shows you the command that connects [a
+   runner](../ci/runner-setup.md) on your computer to it. After that, push a
+   [workflow](../ci/features.md).
+6. Let an agent work with the bots of the sandbox. You can read where their
    tokens are under [Try it in a
    sandbox](../user/agents.md#try-it-in-a-sandbox).
 
