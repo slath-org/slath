@@ -128,6 +128,7 @@ CI that runs on your own machines and reads the workflow syntax of GitHub Action
 - A request to the API that changes several settings of a repository saves none of them if one is refused.
 - A search for a phrase also works with curly quotes, which phones type by themselves.
 - If two administrators remove each other’s rights at the same moment, one of them remains an administrator.
+- The last owner of an organization who can sign in can’t leave it anymore when all other owners are suspended.
 - The API reference shows code in its summaries as code, not with backticks around it.
 - The guide for installing without containers asked for a newer system than necessary: Ubuntu 24.04 and RHEL 10 are enough for the program `slath`.
 - Large pushes over HTTPS no longer hang when nginx is in front of Slath.

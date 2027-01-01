@@ -240,10 +240,18 @@ pub async fn lock(tx: &mut sqlx::PgConnection, org: OrgId) -> Result<(), DbError
     Ok(())
 }
 
-pub async fn owner_count(exec: impl PgExecutor<'_>, org: OrgId) -> Result<i64, DbError> {
+/// Whether the organization has an owner besides `user` who can sign in.
+pub async fn has_other_owner(
+    exec: impl PgExecutor<'_>,
+    org: OrgId,
+    user: UserId,
+) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM org_members WHERE org_id = $1 AND role = 'owner'"#,
-        org.as_uuid()
+        r#"SELECT EXISTS (SELECT 1 FROM org_members m JOIN users u ON u.id = m.user_id
+                           WHERE m.org_id = $1 AND m.role = 'owner' AND m.user_id <> $2
+                             AND u.state = 'active') AS "other!""#,
+        org.as_uuid(),
+        user.as_uuid()
     )
     .fetch_one(exec)
     .await?)

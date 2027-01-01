@@ -21,6 +21,8 @@ pub struct OrgView {
     pub can_manage: bool,
 }
 
+const NEEDS_OWNER: &str = "An organization needs at least one owner. Suspended ones don’t count.";
+
 fn is_site_admin(subject: &Subject) -> bool {
     matches!(
         subject,
@@ -189,11 +191,9 @@ impl Services {
         let current = slath_db::orgs::role_of(&mut *tx, org, target).await?;
         if current == Some(OrgRole::Owner)
             && role != OrgRole::Owner
-            && slath_db::orgs::owner_count(&mut *tx, org).await? <= 1
+            && !slath_db::orgs::has_other_owner(&mut *tx, org, target).await?
         {
-            return Err(ServiceError::conflict(
-                "An organization needs at least one owner.".to_owned(),
-            ));
+            return Err(ServiceError::conflict(NEEDS_OWNER.to_owned()));
         }
         slath_db::orgs::upsert_member(&mut *tx, org, target, role).await?;
         if role == OrgRole::Owner {
@@ -234,10 +234,10 @@ impl Services {
         let current = slath_db::orgs::role_of(&mut *tx, org, target)
             .await?
             .ok_or(ServiceError::NotFound)?;
-        if current == OrgRole::Owner && slath_db::orgs::owner_count(&mut *tx, org).await? <= 1 {
-            return Err(ServiceError::conflict(
-                "An organization needs at least one owner.".to_owned(),
-            ));
+        if current == OrgRole::Owner
+            && !slath_db::orgs::has_other_owner(&mut *tx, org, target).await?
+        {
+            return Err(ServiceError::conflict(NEEDS_OWNER.to_owned()));
         }
         slath_db::orgs::remove_member(&mut *tx, org, target).await?;
         slath_db::teams::remove_from_org_teams(&mut *tx, org, target).await?;

@@ -24,7 +24,8 @@ pub async fn owned_repos(exec: impl PgExecutor<'_>, user: UserId) -> Result<Vec<
     .await?)
 }
 
-/// The organizations the person is the only owner of.
+/// The organizations the person is the only owner of. While they can sign in,
+/// owners who can't don't count.
 pub async fn sole_owned_orgs(
     exec: impl PgExecutor<'_>,
     user: UserId,
@@ -36,7 +37,8 @@ pub async fn sole_owned_orgs(
             WHERE m.user_id = $1 AND m.role = 'owner'
               AND NOT EXISTS (SELECT 1 FROM org_members x JOIN users xu ON xu.id = x.user_id
                                WHERE x.org_id = m.org_id AND x.role = 'owner' AND x.user_id <> $1
-                                 AND xu.state <> 'deleted')
+                                 AND (xu.state = 'active' OR xu.state = 'suspended' AND NOT EXISTS
+                                      (SELECT 1 FROM users u WHERE u.id = $1 AND u.state = 'active')))
             ORDER BY n.name LIMIT 1000"#,
         user.as_uuid()
     )

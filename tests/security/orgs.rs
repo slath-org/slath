@@ -103,6 +103,25 @@ fn conf_rbac_01_last_owner_cannot_leave_or_be_demoted() {
     let mut b = s.login("bob", PW);
     let r = submit(&mut b, "/acme/-/members", "/acme/-/members/bob/remove", &[]);
     assert_eq!(r.status, 422, "bob is now the last owner");
+
+    // An owner who can't sign in doesn't count, and can be removed.
+    let member = |c: &mut Client, role: &str| {
+        let fields = [("username", "alice"), ("role", role)];
+        submit(c, "/acme/-/members", "/acme/-/members", &fields).status
+    };
+    assert_eq!(member(&mut b, "owner"), 303);
+    s.db.execute("UPDATE users SET state = 'suspended' WHERE namespace_id = (SELECT id FROM namespaces WHERE name = 'alice')");
+    let r = submit(&mut b, "/acme/-/members", "/acme/-/members/bob/remove", &[]);
+    assert_eq!(r.status, 422, "only alice would be left, and is suspended");
+    let page = b.get("/-/settings/delete").body;
+    assert!(page.contains("acme"), "{page}");
+    let r = submit(
+        &mut b,
+        "/acme/-/members",
+        "/acme/-/members/alice/remove",
+        &[],
+    );
+    assert_eq!(r.status, 303);
 }
 
 #[test]
