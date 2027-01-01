@@ -170,6 +170,19 @@ fn conf_ci_10_what_runs_in_the_background_holds_up_nothing() {
     assert!(!runs(&lines[0]));
 }
 
+/// A step can stop a server of an earlier step and wait until it's gone.
+#[test]
+fn conf_ci_10_what_ends_in_the_background_is_gone_for_the_steps_too() {
+    let mut helper = Helper::start();
+    let (server, _) = helper.run("sleep 60 >/dev/null 2>&1 & echo $!");
+    let script = format!(
+        "kill {0}; for i in $(seq 50); do kill -0 {0} 2>/dev/null || exec echo gone; \
+         sleep 0.1; done; echo still there",
+        server[0]
+    );
+    assert_eq!(helper.run(&script).0, ["gone"]);
+}
+
 #[test]
 fn conf_ci_01_a_program_is_asked_to_stop_and_then_killed() {
     let mut helper = Helper::start();

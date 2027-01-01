@@ -36,14 +36,29 @@ const LATE_OUTPUT: Duration = Duration::from_millis(300);
 /// How often it looks whether something has ended.
 const LOOK: Duration = Duration::from_millis(20);
 
+/// The same for what runs in the background.
+const LOOK_BEHIND: Duration = Duration::from_millis(50);
+
 type Shared<T> = Arc<Mutex<T>>;
 
 /// Works on the orders until the last one, or until they stop coming since
 /// the runner is gone. Then it ends everything that it has started.
 pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Result<()> {
-    let leftovers = Leftovers::new();
+    let leftovers = Arc::new(Leftovers::new());
     let answers: Shared<_> = Arc::new(Mutex::new(answers));
     let running: Shared<HashMap<u32, Pid>> = Shared::default();
+    let (behind, now_running) = (Arc::downgrade(&leftovers), running.clone());
+    spawn(move || {
+        while let Some(leftovers) = behind.upgrade() {
+            // Nothing starts meanwhile, so it's known what isn't left over.
+            let running = lock(&now_running);
+            if Leftovers::may_have_ended() {
+                leftovers.tidy(&running.values().copied().collect::<Vec<_>>());
+            }
+            drop((running, leftovers));
+            thread::sleep(LOOK_BEHIND);
+        }
+    })?;
     say(
         &answers,
         &Said::Ready {
@@ -362,9 +377,11 @@ fn start<W: Write + Send + 'static>(
             }
         }
     })?;
+    let mut now_running = lock(running);
     let child = command.spawn()?;
     let group = Pid::from_child(&child);
-    lock(running).insert(id, group);
+    now_running.insert(id, group);
+    drop(now_running);
     let _ = started.send(child);
     Ok(group)
 }

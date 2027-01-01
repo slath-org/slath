@@ -77,8 +77,24 @@ impl Leftovers {
         }
     }
 
+    /// Whether a child of this process has ended that nobody has let go of.
+    /// That can also be a program that isn't left over.
+    #[cfg(target_os = "linux")]
+    pub fn may_have_ended() -> bool {
+        use rustix::process::{WaitId, WaitIdOptions, waitid};
+        let how = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        matches!(waitid(WaitId::All, how), Ok(Some(_)))
+    }
+
+    /// Here the system itself lets go of what has lost its parent.
+    #[cfg(not(target_os = "linux"))]
+    pub fn may_have_ended() -> bool {
+        false
+    }
+
     /// Lets go of what has been left running and has ended since. Until then
-    /// it counts as a process, and there's a limit for those. A group whose
+    /// it's still there for a step that waits for its end, and counts as a
+    /// process, and there's a limit for those. A group whose
     /// processes are all gone is forgotten, since the system can give its
     /// number to another one.
     pub fn tidy(&self, running: &[Pid]) {
@@ -346,7 +362,12 @@ mod tests {
         leftovers.end_all();
         assert!(!found.iter().any(|id| runs(*id)));
         assert_eq!(leftovers.left(), []);
-        leftovers.tidy(&[]);
+        // Whoever has taken the two over has to let go of them first.
+        let start = Instant::now();
+        while !leftovers.groups().is_empty() && start.elapsed() < LONGEST {
+            thread::sleep(Duration::from_millis(10));
+            leftovers.tidy(&[]);
+        }
         assert!(leftovers.groups().is_empty());
     }
 }
