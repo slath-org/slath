@@ -432,8 +432,8 @@ test("conf_agent_12_a_bot_marks_a_persons_thread_addressed", async ({ page }) =>
 
 test("conf_design_03_the_card_and_details_say_each_thing_once", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/demo/merge-requests");
-  await tapOrClick(page, page.getByRole("link", { name: "Agent fixture" }));
+  const row = await listRow(page, "/alice/demo/merge-requests", "Agent fixture");
+  await tapOrClick(page, row.getByRole("link", { name: "Agent fixture" }));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Agent fixture");
   // Not ready: the headline and strip lead, and the missing requirement
   // is said once, by its row, not again as the card's reason.
