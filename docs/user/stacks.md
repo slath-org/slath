@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Stacks
 
-Large changes are hard to review. It's easier if each step is a commit of its
+Large changes are hard to review. It’s easier if each step is a commit of its
 own, for example first a parser, then the code that uses it, and then its
 documentation. A merge request with several such commits is a stack. Slath
 treats each commit as a [change](changes.md) that has its own
@@ -19,7 +19,7 @@ used for the same stack.
 
 The examples use the repository `https://slath.example/alice/demo.git` and the
 branch `my-stack`. For each step, you see the commands for Git first, then
-those for jj. If you don't have a clone yet, start with [Working with Git or
+those for jj. If you don’t have a clone yet, start with [Working with Git or
 jj](merge-requests.md#working-with-git-or-jj).
 
 ## Pushing a stack
@@ -68,7 +68,7 @@ also use the ID of the commit, or with jj that of the change. If you use jj,
 you can work in the change directly, too: run `jj edit <change>`, change the
 files, and push.
 
-The commits above are only rebased, so they're still the same changes, and
+The commits above are only rebased, so they’re still the same changes, and
 reviews of them still count. Each push becomes a revision of the merge request,
 which contains a version of every change:
 
@@ -103,16 +103,16 @@ jj bookmark move my-stack --to @-
 jj git push --bookmark my-stack
 ```
 
-If you've pushed the stack [without naming a
+If you’ve pushed the stack [without naming a
 branch](merge-requests.md#without-naming-a-branch), push to the same
-`refs/for/<target>/<topic>` again with Git. With jj, don't use
+`refs/for/<target>/<topic>` again with Git. With jj, don’t use
 `jj git push --change @-` here, because that would open a second merge request
 for the new commit. Move the bookmark that the first push has created, as shown
 above. `jj log` shows its name, which starts with `push-`.
 
 ## Taking over a stack
 
-Everybody who can push to the branch can continue the stack. It doesn't matter
+Everybody who can push to the branch can continue the stack. It doesn’t matter
 which tool the other person has used:
 
 ```sh git stack-take-over
@@ -130,7 +130,7 @@ From here on, all the steps above work as before, and Slath still recognizes
 the changes. This is how: jj writes an ID for the change into every commit it
 creates or rewrites, and Git keeps this ID when it rebases or amends the
 commit. A commit that only Git has ever touched has no such ID. After a rebase,
-Slath recognizes it because its patch is the same. After you've amended it,
+Slath recognizes it because its patch is the same. After you’ve amended it,
 Slath looks for the most similar one and marks it as **Inferred**
 ([Changes](changes.md)). If a commit has nothing in common with
 the old one anymore, it counts as a new change.
@@ -152,7 +152,7 @@ jj new my-stack
 
 ## Landing the bottom of a stack
 
-If the lower changes are ready and the others aren't, let them land already.
+If the lower changes are ready and the others aren’t, let them land already.
 The merge request stays open with the rest.
 
 In Slath, go to the highest change that should land and choose **Land up to
@@ -161,7 +161,7 @@ If you land with a rebase or a squash, Slath rebases the rest onto it. Catch up
 before you push again.
 
 You can also do it with a push. Move the target branch to the highest change
-that should land. Here, that's the second of three, so it's the commit below
+that should land. Here, that’s the second of three, so it’s the commit below
 the top:
 
 ```sh git stack-land-next
@@ -174,8 +174,8 @@ jj git push --bookmark main
 ```
 
 This works if your stack starts from the current state of the target. If it
-doesn't, rebase it onto the target and push it first. What has landed is marked
-as **Landed**, and your next push doesn't include it anymore.
+doesn’t, rebase it onto the target and push it first. What has landed is marked
+as **Landed**, and your next push doesn’t include it anymore.
 
 ## Landing the whole stack
 
@@ -192,8 +192,8 @@ jj git push --bookmark main
 
 Slath then marks the merge request as merged by the person who has pushed
 ([Merging by pushing the
-target](merging.md#merging-by-pushing-the-target)). When you're done,
-delete the branch. If you've pushed [without naming
+target](merging.md#merging-by-pushing-the-target)). When you’re done,
+delete the branch. If you’ve pushed [without naming
 one](merge-requests.md#without-naming-a-branch), Slath does this for you:
 
 ```sh git stack-done
@@ -207,7 +207,7 @@ jj git push --deleted
 jj new main
 ```
 
-If you work alone, that's all there is to it: push the stack, look through it
+If you work alone, that’s all there is to it: push the stack, look through it
 in Slath or let CI check it, and land it with a push, all at once or from the
 bottom.
 

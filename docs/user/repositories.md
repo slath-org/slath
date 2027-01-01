@@ -11,14 +11,14 @@ it, see [Browsing code](code.md) and [Merge requests](merge-requests.md).
 
 ## Creating a repository
 
-Choose **New repository** and say where it belongs and what it's called. It can
-belong to you or to an organization you're a member of. A name can have up to
+Choose **New repository** and say where it belongs and what it’s called. It can
+belong to you or to an organization you’re a member of. A name can have up to
 39 characters: letters, digits, `.`, `_`, and `-`. It starts with a letter or a
-digit and can't end with `.git`.
+digit and can’t end with `.git`.
 
 The new repository is empty, and its page shows the commands to push what you
-have, for Git or for jj. If the project already exists on your computer, that's
-all you need. Slath can't take repositories that use SHA-256 for their object
+have, for Git or for jj. If the project already exists on your computer, that’s
+all you need. Slath can’t take repositories that use SHA-256 for their object
 IDs, though. Almost no repository does today, but Git 3.0 will make it the
 default for new ones. To be safe, create a new repository with
 `git init --object-format=sha1`, or clone the empty one from Slath and start
@@ -56,8 +56,8 @@ You choose this when you create a repository, and you can change it later under
 | Public | Everybody, also without an account |
 
 Who can read a repository can also clone it, open issues, and comment, if
-they're signed in. They can't push or change settings. For everybody else,
-Slath answers as if the repository didn't exist, so not even its name gets out.
+they’re signed in. They can’t push or change settings. For everybody else,
+Slath answers as if the repository didn’t exist, so not even its name gets out.
 
 A fork can never be easier to see than the repository it was made from. And if
 you make a repository private, the forks of people who lose access to it are
@@ -77,7 +77,7 @@ There are four roles, and each includes the ones before it:
 [Rules for branches and tags](branch-rules.md) can ask for more than the role,
 for example that nobody pushes to `main` directly.
 
-You're an admin of your own repositories. In an organization, its owners are
+You’re an admin of your own repositories. In an organization, its owners are
 admins of all its repositories, and so is the administrator of the server.
 Others get a role in one of these ways:
 
@@ -88,7 +88,7 @@ Others get a role in one of these ways:
   ([Organizations and teams](../admin/accounts.md#organizations-and-teams)).
 
 If somebody has several roles, the highest one counts. When you take a role
-away, it's gone with the next request, also for somebody who is just signed in.
+away, it’s gone with the next request, also for somebody who is just signed in.
 A [bot](bots.md) needs a role just like a person.
 
 ## Keys for machines
@@ -100,7 +100,7 @@ before.
 
 A deploy key can only read, unless you allow it to push. Then it pushes like
 somebody with the write role, so the rules for branches and tags hold for it,
-and it can't move or delete tags. It never changes settings, and it doesn't
+and it can’t move or delete tags. It never changes settings, and it doesn’t
 reach any other repository, not even a public one or a fork.
 
 A key can only be used in one place. If another person or repository already
@@ -115,9 +115,9 @@ keeps working: links, clones, and requests to the API lead to the new name, for
 everybody who can read the repository. That ends when somebody creates another
 repository with the old name.
 
-You can't move a repository to another owner yet. What you can do is to create
+You can’t move a repository to another owner yet. What you can do is to create
 an empty one there and push all branches and tags to it. Issues and merge
-requests don't come along.
+requests don’t come along.
 
 ## Archiving
 
@@ -128,13 +128,13 @@ repository, bring it back first.
 
 ## Deleting
 
-Under **Settings → Danger zone**, you delete the repository, after you've typed
+Under **Settings → Danger zone**, you delete the repository, after you’ve typed
 its name. Nobody can open it from then on, and the name is free again. Forks of
 it stay as they are.
 
 If it was a mistake, ask an administrator of your server. For some days (seven,
-unless they've changed that) they can [restore
-it](../admin/repositories.md#deleted-repositories). After that, it's gone for
+unless they’ve changed that) they can [restore
+it](../admin/repositories.md#deleted-repositories). After that, it’s gone for
 good.
 
 ## Other settings
@@ -162,7 +162,7 @@ A token with `repo:write` can do all of this through the
 |---|---|
 | Create | `POST /api/v1/repos` with `namespace`, `name`, and `visibility`, and optionally `description` and `default_branch` |
 | Import | `POST /api/v1/repos/import` with `url`, `namespace`, and `name`. `GET /api/v1/repos/{ns}/{repo}/import` says `queued`, `running`, `done`, or `failed` |
-| Fork | `POST /api/v1/repos/{ns}/{repo}/forks` with `namespace`, and optionally `name`, `visibility`, and `default_branch_only`. `GET …/fork` of the new one says when it's `done`, and until then it takes no pushes |
+| Fork | `POST /api/v1/repos/{ns}/{repo}/forks` with `namespace`, and optionally `name`, `visibility`, and `default_branch_only`. `GET …/fork` of the new one says when it’s `done`, and until then it takes no pushes |
 | Change | `PATCH /api/v1/repos/{ns}/{repo}`, for example with `visibility`, `name`, `default_branch`, or `archived` |
 | Delete | `DELETE /api/v1/repos/{ns}/{repo}` |
 | Give access | `PUT /api/v1/repos/{ns}/{repo}/collaborators/{user}` with `role` |

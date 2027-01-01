@@ -30,7 +30,7 @@ assignees: alice
 
 The part between the lines `---` describes the template:
 
-| Key | What it's for |
+| Key | What it’s for |
 |---|---|
 | `name` | The name in the list of templates. Every template needs one |
 | `about` | A sentence that shows below the name |
@@ -39,7 +39,7 @@ The part between the lines `---` describes the template:
 
 When somebody chooses **New issue**, they see the templates in the order of
 their file names. Start the names with numbers, such as `1-bug.md` and
-`2-idea.md`, to choose the order. If there's only one way to begin, its form
+`2-idea.md`, to choose the order. If there’s only one way to begin, its form
 opens at once.
 
 Labels and assignees need write access, also when they come from a template.
@@ -48,7 +48,7 @@ people, or start something that waits for a label.
 
 ### Other places to go
 
-Some questions don't belong into an issue. The file
+Some questions don’t belong into an issue. The file
 `.slath/issue_templates/config.yml` adds links to the list, and it can remove
 the choice to start with an empty issue:
 
@@ -69,7 +69,7 @@ issue through the API.
 ## Merge requests
 
 The description of a new merge request starts with the file
-`.slath/merge_request_template.md`. It's plain Markdown, without the part
+`.slath/merge_request_template.md`. It’s plain Markdown, without the part
 between `---`. If you open a merge request [with a
 push](merge-requests.md#without-naming-a-branch), its description is the
 message of the commit instead.
@@ -78,24 +78,24 @@ message of the commit instead.
 
 If a file has a mistake, Slath leaves it out, and everything else works. At the
 top of the page for a new issue or merge request, people who can push see which
-file it is, in which line the mistake is, and what's wrong.
+file it is, in which line the mistake is, and what’s wrong.
 
 ## Coming from another forge
 
 GitHub, Forgejo, and Gitea use the same format for templates in Markdown, so
-it's enough to move the files:
+it’s enough to move the files:
 
 ```sh
 git mv .github/ISSUE_TEMPLATE .slath/issue_templates
 git mv .github/PULL_REQUEST_TEMPLATE.md .slath/merge_request_template.md
 ```
 
-Forms, which are `*.yml` files with fields, aren't supported. Write them as
+Forms, which are `*.yml` files with fields, aren’t supported. Write them as
 Markdown.
 
 ## For programs
 
 `GET /api/v1/repos/{namespace}/{repo}/templates` returns all templates, the
-links, and the text for merge requests, and if you can push, also what's wrong
+links, and the text for merge requests, and if you can push, also what’s wrong
 with the files. To use a template for a new issue, send its `id` as `template`.
 Labels and assignees follow the same rule as in the browser.

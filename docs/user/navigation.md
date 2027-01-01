@@ -7,12 +7,12 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 ## Your work
 
-After you've signed in, Slath starts with **Your work**. It shows what's
+After you’ve signed in, Slath starts with **Your work**. It shows what’s
 waiting for you, the most urgent first: merge requests that somebody wants you
 to review, your own merge requests, and the issues that are assigned to you. If
 a team of yours is asked for a review, that counts, too.
 
-![Your work for Sam: a review request that is ready to merge, Sam's own draft merge request, which waits, no assigned issues, and the repository Sam opened lately.](images/your-work-light.webp "Your work: review requests, your merge requests, and assigned issues")
+![Your work for Sam: a review request that is ready to merge, Sam’s own draft merge request, which waits, no assigned issues, and the repository Sam opened lately.](images/your-work-light.webp "Your work: review requests, your merge requests, and assigned issues")
 
 The bar above a group shows how its merge requests are doing. Green ones are
 ready, red ones are blocked, which means that somebody has to do something, and
@@ -20,12 +20,12 @@ gray ones are waiting, for example for a check. Below the bar, you see the
 first ten, and the tabs next to **Overview** have the whole lists. There, merge
 requests are sorted by the same three groups, so you find what you can merge
 right away at the top. Each row also says in words what its icon means, such as
-"Ready to merge" or "2 of 3 checks failed".
+“Ready to merge” or “2 of 3 checks failed”.
 
-![The open merge requests of acme/storefront in three groups: one ready to merge, one waiting for an approval, and a draft.](images/merge-request-list-light.webp "A repository's merge requests, grouped by readiness")
+![The open merge requests of acme/storefront in three groups: one ready to merge, one waiting for an approval, and a draft.](images/merge-request-list-light.webp "A repository’s merge requests, grouped by readiness")
 
-Next to these groups, you find the repositories that you've [starred](#stars)
-and those you've opened lately. Nobody else can see these lists.
+Next to these groups, you find the repositories that you’ve [starred](#stars)
+and those you’ve opened lately. Nobody else can see these lists.
 
 **Explore** in the side menu (`/-/explore`) lists all repositories that you can
 see. Without an account, Slath starts there.
@@ -35,9 +35,9 @@ see. Without an account, Slath starts there.
 At the top of every page, you find:
 
 - **Search or jump to…**, which also opens with **Ctrl+K** (**⌘K** on a Mac).
-  Type a part of what you're looking for, such as a button on this page, a
+  Type a part of what you’re looking for, such as a button on this page, a
   place, or a repository, choose with the arrow keys, and press Enter. If
-  nothing fits, the last entry searches for your words. On a phone, it's the
+  nothing fits, the last entry searches for your words. On a phone, it’s the
   magnifier.
 - Two counters, one for merge requests that wait for your review, and one for
   unread [notifications](notifications.md).
@@ -69,18 +69,18 @@ these keys:
 |---|---|
 | **g** **r** | To your review requests |
 | **g** **n** | To your notifications |
-| **g** **c** | To the code of the repository you're in |
+| **g** **c** | To the code of the repository you’re in |
 | **g** **i** | To its issues |
 | **g** **m** | To its merge requests |
 
-They only work while you aren't typing in a field, and you can [turn them
+They only work while you aren’t typing in a field, and you can [turn them
 off](settings.md#keyboard-shortcuts). Press **?** to see all shortcuts.
 
 ## Stars
 
 A star is a bookmark for a repository. Choose **Star** at the top of it, and
 you find it again under **Your work** and in the list for switching. Nobody
-else can see your stars, and repositories don't show how many they have. If you
+else can see your stars, and repositories don’t show how many they have. If you
 want to hear what happens in a repository, use **Watch** instead
 ([Notifications](notifications.md)).
 

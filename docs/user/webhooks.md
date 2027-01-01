@@ -35,7 +35,7 @@ see the request and what the receiver has answered, and **Redeliver** sends it
 again.
 
 A webhook acts for the person who created it or last changed its address or
-secret. If this person can't read something, the webhook doesn't send it, so it
+secret. If this person can’t read something, the webhook doesn’t send it, so it
 never tells a receiver more than this person could. If the account is suspended
 or deleted, Slath switches the webhook off.
 
@@ -65,7 +65,7 @@ object of its own, such as `push`, `merge_request`, `issue`, `comment`,
 Each of these objects has an `api_url`, where you can read more, for example
 all comments of an issue or all statuses of a commit. You need this if a push
 has more than 20 commits, because the payload only lists the first 20, and very
-long texts end in "… (cut)".
+long texts end in “… (cut)”.
 
 Texts that people have written come with `untrusted_content` and their
 `origin`, and with `hidden_characters` if there are any. This matters if an
@@ -73,7 +73,7 @@ agent reads them ([who wrote what](agent-api.md#who-wrote-what)).
 
 ### Payloads without text
 
-The logs of a receiver are often kept longer than you'd think, and more people
+The logs of a receiver are often kept longer than you’d think, and more people
 read them than the repository. If the receiver only needs to know that
 something has happened, choose **IDs and API links only** as payload
 (`"payload": "ids"` in the API). Slath then sends IDs, states, and the names of
@@ -113,7 +113,7 @@ else, including a redirect, counts as a failure, and Slath tries again after 1,
 
 This means that you can get the same delivery twice, for example if your answer
 got lost. Remember the values of `X-Slath-Delivery` and ignore those that
-you've already seen.
+you’ve already seen.
 
 ```mermaid
 sequenceDiagram
@@ -146,7 +146,7 @@ compute the signature from the timestamp, the body, and your secret, and
 compare it with the one in the header. Refuse timestamps older than five
 minutes, so that nobody can record a request and send it again later.
 
-These two examples do exactly that. They're also available under the Apache-2.0
+These two examples do exactly that. They’re also available under the Apache-2.0
 license, so you can copy them into your own program.
 
 In Python:

@@ -13,7 +13,7 @@ projects. A project is a folder of the repository, its root, with a name.
 ```mermaid
 flowchart TD
     accTitle: Where projects come from and what uses them
-    accDescr: The default branch's workspace manifests and its .slath/projects.toml define the projects, each a name and a root folder. Merge requests touch a project when they change a file in its root, issues name one, required checks can apply only when a project is touched, and tags such as web@1.2.0 are a project's releases.
+    accDescr: The default branch’s workspace manifests and its .slath/projects.toml define the projects, each a name and a root folder. Merge requests touch a project when they change a file in its root, issues name one, required checks can apply only when a project is touched, and tags such as web@1.2.0 are a project’s releases.
     Branch["Default branch"]
     Manifests["Workspace manifests<br/>detected"]
     File[".slath/projects.toml<br/>named"]
@@ -32,13 +32,13 @@ flowchart TD
     Projects -->|"web@1.2.0"| Tags
 ```
 
-Projects are read from the default branch. That's why a merge request can't
+Projects are read from the default branch. That’s why a merge request can’t
 move itself into a project or out of one, and it makes no difference whether
 people work with Git or jj.
 
 ## Projects that Slath finds by itself
 
-If your repository uses workspaces, you don't have to set anything up. Slath
+If your repository uses workspaces, you don’t have to set anything up. Slath
 reads their manifests in the root folder of the default branch and makes a
 project of each member:
 
@@ -51,7 +51,7 @@ project of each member:
 
 Such a project is named after its folder: `crates/core` becomes `core`, and
 `py/my_lib` becomes `my-lib`. The page says where Slath found it, for example
-"detected from Cargo.toml". The root folder itself is never a project, and from
+“detected from Cargo.toml”. The root folder itself is never a project, and from
 `pnpm-workspace.yaml`, Slath only reads a simple list of `packages`.
 
 ## The Projects tab
@@ -63,7 +63,7 @@ It lists them with their folder, their owners, and their description. A small
 bar shows how many merge requests are ready, blocked, or waiting, and next to
 it, you see the number of open issues.
 
-The page of a project shows what's going on there:
+The page of a project shows what’s going on there:
 
 - the open merge requests that change something in its folder, the ones that
   are ready first, and with **All** the whole list,
@@ -72,7 +72,7 @@ The page of a project shows what's going on there:
 
 ## In merge requests
 
-A merge request touches a project if it changes a file in the project's folder
+A merge request touches a project if it changes a file in the project’s folder
 or below. If a file is renamed, both its old and its new place count. You see
 under **Facts** which projects a merge request touches, and under **Filters**,
 you can narrow the list of merge requests to one of them.
@@ -88,7 +88,7 @@ touches](../ci/runs.md#only-what-a-change-touches).
 
 In a large repository, you may not want to hear about everything. **Watch** on
 the page of a project tells you only about merge requests that change something
-in its folder and about issues that name it. If you've turned off notifications
+in its folder and about issues that name it. If you’ve turned off notifications
 for one of them, it stays quiet.
 
 Slath remembers the name of the project. If it disappears, you hear nothing
@@ -96,12 +96,12 @@ more, and if a project with this name comes back, you do again.
 
 ## In issues
 
-When you open an issue, you can choose the project it's about. The issue then
-starts with the project's labels. People with the write role can change the
+When you open an issue, you can choose the project it’s about. The issue then
+starts with the project’s labels. People with the write role can change the
 project later in the column next to the issue, and the list of issues has a
 filter for it.
 
-If a project disappears, its issues keep the name. It just isn't a link
+If a project disappears, its issues keep the name. It just isn’t a link
 anymore, and you can still filter by it.
 
 ## Releases of a project
@@ -118,7 +118,7 @@ tags, such as `web@*` ([Rules for tags](branch-rules.md#rules-for-tags)).
 
 ## Choosing names yourself: `.slath/projects.toml`
 
-If your repository doesn't use workspaces, or you want other names, add the
+If your repository doesn’t use workspaces, or you want other names, add the
 file `.slath/projects.toml`:
 
 ```toml
@@ -134,37 +134,37 @@ root = "crates/core"         # replaces the project detected for this folder
 ```
 
 A name has 1 to 40 lowercase letters, digits, and `-`, and starts with a
-letter. The `root` is a folder of the repository, which doesn't have to exist
+letter. The `root` is a folder of the repository, which doesn’t have to exist
 yet. The description is plain text of up to 1 KiB. For `labels`, use labels
 that the repository already has; Slath ignores others.
 
 The file has no entry for the owners of a project, because they come from the
 [owner files](review-rules.md#owners) of its folder.
 
-Changes count as soon as they're on the default branch. The file is one of the
-[sensitive paths](bots.md#sensitive-paths), so bots can't change it, and a
-merge request that does needs a maintainer's approval. A repository can have up
+Changes count as soon as they’re on the default branch. The file is one of the
+[sensitive paths](bots.md#sensitive-paths), so bots can’t change it, and a
+merge request that does needs a maintainer’s approval. A repository can have up
 to 500 projects.
 
 ## If something is wrong with the file
 
-One mistake doesn't break the rest. Slath leaves out the entry with the mistake
-and shows above the list on the **Projects** tab what's wrong. If the file
-isn't valid TOML at all, only the projects count that Slath has found by
+One mistake doesn’t break the rest. Slath leaves out the entry with the mistake
+and shows above the list on the **Projects** tab what’s wrong. If the file
+isn’t valid TOML at all, only the projects count that Slath has found by
 itself.
 
 These are the usual causes:
 
-- There's a key that Slath doesn't know, or a name or a root that isn't allowed.
+- There’s a key that Slath doesn’t know, or a name or a root that isn’t allowed.
 - Two projects have the same root. Then the first name in alphabetical order
   counts. If one of them is from the file and Slath has found the other, the
   one from the file counts.
 - Slath has found a project whose name another one already has, or whose folder
   makes no valid name. Give it a name in the file.
-- The manifest of a workspace can't be read.
+- The manifest of a workspace can’t be read.
 
-Some things are only pointed out and change nothing: a root that doesn't exist
-on the default branch yet, a label that the repository doesn't have, and a
+Some things are only pointed out and change nothing: a root that doesn’t exist
+on the default branch yet, a label that the repository doesn’t have, and a
 project inside the folder of another one. The last one is allowed, and a change
 in the inner project touches both.
 
@@ -172,12 +172,12 @@ in the inner project touches both.
 
 | What you want | Request |
 |---|---|
-| List the projects, with what's wrong with the file | `GET /api/v1/repos/{ns}/{repo}/projects` |
+| List the projects, with what’s wrong with the file | `GET /api/v1/repos/{ns}/{repo}/projects` |
 | Read one, with its commits and open work | `GET /api/v1/repos/{ns}/{repo}/projects/{name}` |
 | Watch one, or stop | `PUT /api/v1/repos/{ns}/{repo}/projects/{name}/subscription` with `{"state": "watching"}`, or `DELETE` |
 | Filter lists by project | `project=<name>` for merge requests, issues, and `GET /api/v1/repos/{ns}/{repo}/tags`, which also takes `prefix` |
-| Set an issue's project | `project` when you open or change it; an empty name removes it |
+| Set an issue’s project | `project` when you open or change it; an empty name removes it |
 
-If you filter merge requests by a name that isn't a project, the API answers
+If you filter merge requests by a name that isn’t a project, the API answers
 with an error. The facts of a merge request list the projects it touches as
 `projects`.

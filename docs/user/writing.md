@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Writing texts
 
 Issues, merge requests, comments, and release notes are written in Markdown, a
-simple way to format text with ordinary characters. You don't need to know it,
+simple way to format text with ordinary characters. You don’t need to know it,
 because the editor can show the formatting while you type.
 
 ## The editor
@@ -16,21 +16,21 @@ between them. With **Rich text** you see bold words, lists, and tables as they
 will look. With **Markdown** you see and edit the source, with its markup in
 color. Slath remembers which one you prefer. If you open a text that the rich
 editor would have to rewrite, it shows you the source instead and says so, and
-what you don't change stays exactly as it was.
+what you don’t change stays exactly as it was.
 
-**Preview** shows the text as others will see it. The toolbar's tooltips name
+**Preview** shows the text as others will see it. The toolbar’s tooltips name
 the shortcut of each button, such as Ctrl+B for bold, and **?** lists them all.
 These two save the most time:
 
 - **Ctrl+Enter** sends the form.
 - **Ctrl+Shift+Enter** in a comment also closes the issue or merge request, or
-  reopens a closed one. If you haven't written anything, it only does that.
+  reopens a closed one. If you haven’t written anything, it only does that.
 
 On a Mac, use ⌘ instead of Ctrl. The Tab key always takes you out of the editor,
 so you never get stuck in it with a keyboard.
 
-If you leave a page before you've sent your text, it's still there when you come
-back. It's kept in your browser only, and signing out removes it. Without
+If you leave a page before you’ve sent your text, it’s still there when you come
+back. It’s kept in your browser only, and signing out removes it. Without
 JavaScript, you get a plain text box that takes the same Markdown.
 
 ## Pointing to people and things
@@ -51,11 +51,11 @@ editor suggests what you could mean:
 If you paste the address of an issue or a commit of this server, the editor
 turns it into the short form.
 
-A link to an issue or a merge request shows its title and whether it's open. The
-other side gets a line "mentioned this in" that leads back to your text. Both
-only show for people who can read what's on the other end. For everybody else,
-the short form stays plain text, so mentioning a private repository doesn't give
-away that it exists. A team's name only becomes a link for members of its
+A link to an issue or a merge request shows its title and whether it’s open. The
+other side gets a line “mentioned this in” that leads back to your text. Both
+only show for people who can read what’s on the other end. For everybody else,
+the short form stays plain text, so mentioning a private repository doesn’t give
+away that it exists. A team’s name only becomes a link for members of its
 organization.
 
 On a server where anybody can create an account, the editor suggests all people
@@ -89,15 +89,15 @@ can have up to 25 MiB, unless the administrators have changed that.
 
 Before Slath stores an image, it removes what your camera or program has
 written into it, such as the place where a photo was taken. It also checks this
-part for secrets: if there's a token or a key in it, Slath refuses the image,
-so you can clean it up and try again. Slath can't tell what a picture shows,
+part for secrets: if there’s a token or a key in it, Slath refuses the image,
+so you can clean it up and try again. Slath can’t tell what a picture shows,
 though. Look at a screenshot before you attach it, because a password in it
 stays readable.
 
 Only people who can read the repository can open its attachments.
 
-If a picture shows something that it shouldn't, choose **Remove image** below
-it. You see this button for your own images, and for all of them if you're an
+If a picture shows something that it shouldn’t, choose **Remove image** below
+it. You see this button for your own images, and for all of them if you’re an
 administrator of the repository. The image is gone for everybody at once, and
 its place says who removed it. Only backups that were made before still contain
 it.
