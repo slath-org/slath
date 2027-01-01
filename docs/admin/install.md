@@ -197,6 +197,28 @@ Slath from outside, use `GET /-/readyz`. It answers with 200 if Slath can work,
 and with 503 if it can’t. In that case, the logs tell you the reason.
 [Monitoring](monitoring.md) describes what else you can keep an eye on.
 
+### When SSH closes the connection
+
+After a few failed attempts to sign in, sshd refuses the client’s address for
+up to ten minutes. People then see `Connection closed` or `Connection reset`
+instead of `Permission denied`, even with the right key. Waiting helps, and the
+log says what happened:
+
+```sh
+docker compose logs sshd | grep penalty
+```
+
+Docker and Podman can pass on many clients with the same address, which belongs
+to the container’s network. The image excludes that address, so one person with
+a wrong key doesn’t lock out the others. But it can’t know about a network of
+yours whose members share an address on the way to your server, such as an
+office. You can exclude it as well: write `PerSourcePenaltyExemptList` and the
+addresses into a file, separated by commas, and mount it in the `sshd`
+container as `/etc/ssh/sshd_config.d/05-addresses.conf`. sshd takes the first
+list that it finds, so also add the addresses that
+`docker compose exec sshd cat /etc/ssh/sshd_config.d/10-shared-addresses.conf`
+shows.
+
 ### Configuration
 
 The image reads `/etc/slath/slath.toml`, which comes from

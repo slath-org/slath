@@ -93,6 +93,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- With Docker and Podman, a few attempts with an unknown SSH key no longer lock out everybody whose connections arrive with the same address.
 - If one of a repository’s settings for merge requests is refused, none of them is saved, and the page shows what you entered.
 - A request to the API that changes several settings of a repository saves none of them if one is refused.
 - A search for a phrase also works with curly quotes, which phones type by themselves.

@@ -117,6 +117,29 @@ compose exec -T -u git sshd slath ssh-keys --socket /run/slath/slath.sock \
 denied -u nobody sshd slath ssh-keys --socket /run/slath/slath.sock \
     SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
+# All SSH clients may share one address here. Somebody with an unknown key
+# doesn't lock out the others: every attempt gets an answer.
+ssh-keygen -q -t ed25519 -N "" -f "target/compose-$$-key"
+for n in $(seq 1 10); do
+    answer=$(ssh -p "$SSH_PORT" -i "target/compose-$$-key" -o IdentitiesOnly=yes -o IdentityAgent=none \
+        -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+        git@127.0.0.1 2>&1 || true)
+    [[ "$answer" == *"Permission denied (publickey)"* ]] ||
+        { echo "compose: sshd turned away attempt $n: $answer" >&2; exit 1; }
+done
+rm "target/compose-$$-key" "target/compose-$$-key.pub"
+# An address that isn't shared is still refused, like the container's loopback.
+# shellcheck disable=SC2016 # the container's shell expands these
+compose exec -T -u nobody sshd bash -c '
+    export HOME=$(mktemp -d)
+    ssh-keygen -q -t ed25519 -N "" -f "$HOME/key"
+    for n in $(seq 1 10); do
+        ssh -i "$HOME/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null git@127.0.0.1 2>&1 | grep -q "Permission denied" || exit 0
+    done
+    exit 1' ||
+    { echo "compose: sshd never turned away an address of its own" >&2; exit 1; }
+
 # Slath's database role only owns its database, the superuser can't log in
 # over the network, and `slath doctor` agrees. (Whether the image has the
 # newest PostgreSQL release depends on upstream timing, so it isn't checked.)
