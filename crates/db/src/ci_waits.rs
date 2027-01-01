@@ -64,6 +64,31 @@ pub async fn waits(
     Ok((all, hours))
 }
 
+/// The jobs of all repositories that haven't ended.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Unfinished {
+    pub queued: i64,
+    pub running: i64,
+    /// For how many seconds the first in the queue has waited.
+    pub longest_wait: i64,
+}
+
+pub async fn unfinished(exec: impl PgExecutor<'_>) -> Result<Unfinished, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT (SELECT count(*) FROM ci_jobs WHERE state = 'queued') AS "queued!",
+             (SELECT count(*) FROM ci_jobs WHERE state = 'running') AS "running!",
+             (SELECT coalesce(extract(epoch FROM now() - min(queued_at)), 0)::int8
+                FROM ci_jobs WHERE state = 'queued') AS "longest_wait!""#
+    )
+    .fetch_one(exec)
+    .await?;
+    Ok(Unfinished {
+        queued: row.queued,
+        running: row.running,
+        longest_wait: row.longest_wait.max(0),
+    })
+}
+
 /// Why jobs that wait can't get a runner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {

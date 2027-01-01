@@ -68,17 +68,22 @@ These are the metrics:
 | `slath_http_request_duration_seconds` | How long the answers took, by `route`, as a histogram |
 | `slath_hook_denials_total` | How many pushes were refused, by `reason`, for example `protected`, `secret`, or `no_permission` |
 | `slath_reconcile_repairs_total` | How often Slath had to correct the database, because the branches or tags in a repository were different. This should stay at 0 |
+| `slath_ci_jobs` | How many CI jobs there are by `state`: `queued` if they wait for a runner, or `running` |
+| `slath_ci_longest_wait_seconds` | For how long the CI job at the front of the queue has waited |
 | `slath_repo_maintenance_last` | How many repositories there are by the `result` of their last maintenance: `ran`, `deep`, `not_needed`, `busy`, or `failed` |
 | `slath_repo_health` | The largest value among all repositories, by `signal`: `packs`, `loose_objects`, `cruft_bytes`, `refs`, or `duration_ms` |
 
-The last two are updated once an hour.
-[Maintenance](repositories.md#maintenance) explains what the values mean.
+Those about CI are updated every 15 seconds, if CI is on, and the last two once
+an hour. [Maintenance](repositories.md#maintenance) explains what the values
+mean.
 
 If you want to set up alerts, these are a good start:
 
 - `/-/readyz` hasn’t answered with 200 for a few minutes.
 - The share of requests with `status_class="5xx"` is increasing.
 - `slath_repo_maintenance_last{result="failed"}` is above 0.
+- `slath_ci_longest_wait_seconds` is above 600. Your runners are then busy or
+  away, or none of them fits the job.
 
 ## Logs
 

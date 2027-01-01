@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use slath_core::authz::Subject;
 use slath_core::ids::{RepoId, RunnerId};
-pub use slath_db::ci_waits::{KnownJob, RunnerJob, Stuck, Waits, Why};
-use slath_db::ci_waits::{of_runner, stuck, waits};
+pub use slath_db::ci_waits::{KnownJob, RunnerJob, Stuck, Unfinished, Waits, Why};
+use slath_db::ci_waits::{of_runner, stuck, unfinished, waits};
 use slath_db::runners::Listed;
 use slath_git::object::ObjectId;
 
@@ -33,6 +33,11 @@ pub struct Health {
 }
 
 impl Services {
+    /// How many jobs wait and run on the whole server, for its metrics.
+    pub async fn unfinished_jobs(&self) -> Result<Unfinished> {
+        Ok(unfinished(&self.pool).await?)
+    }
+
     pub async fn runner_health(&self, by: &Subject, of: RunnerScope<'_>) -> Result<Health> {
         let scope = self.managed_runners(by, of).await?;
         let (day, hours) = waits(&self.pool, scope).await?;

@@ -538,6 +538,10 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
             .map_err(|e| format!("cannot listen on {metrics_addr} (metrics): {e}"))?;
         let app = slath_http::metrics::router(Arc::clone(&state.metrics));
         tokio::spawn(async move { axum::serve(l, app).await });
+        if state.config.ci.enabled {
+            let (services, metrics) = (state.services.clone(), Arc::clone(&state.metrics));
+            tokio::spawn(count_ci_jobs(services, metrics, stop_tx.subscribe()));
+        }
     }
     let listen = state.config.server.listen;
     let tcp = tokio::net::TcpListener::bind(listen)
@@ -598,6 +602,30 @@ async fn connect_patiently(pc: &slath_db::PoolConfig) -> Result<slath_db::PgPool
                 wait = (wait * 2).min(std::time::Duration::from_secs(5));
             }
             Err(e) => return Err(format!("connecting to the database: {e}")),
+        }
+    }
+}
+
+/// Keeps the metrics about waiting CI jobs up to date.
+async fn count_ci_jobs(
+    services: slath_service::Services,
+    metrics: Arc<slath_http::metrics::Metrics>,
+    mut stop: tokio::sync::watch::Receiver<bool>,
+) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(15));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            _ = stop.changed() => return,
+        }
+        match services.unfinished_jobs().await {
+            Ok(jobs) => {
+                metrics.set_gauge("slath_ci_jobs", "state=\"queued\"", jobs.queued);
+                metrics.set_gauge("slath_ci_jobs", "state=\"running\"", jobs.running);
+                metrics.set_gauge("slath_ci_longest_wait_seconds", "", jobs.longest_wait);
+            }
+            Err(e) => tracing::warn!(error = %e, "counting the waiting CI jobs failed"),
         }
     }
 }

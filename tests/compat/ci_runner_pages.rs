@@ -378,3 +378,34 @@ fn conf_ci_22_the_commands_and_the_page_lead_to_a_test_job_in_a_container() {
         &format!("[container]\nengine = \"{engine}\"\nimage = \"busybox:1.37\"\n"),
     );
 }
+
+/// Administrators can be told when jobs wait for too long.
+#[test]
+fn metrics_say_how_many_jobs_wait() {
+    let listen = format!("127.0.0.1:{}", slath_tests::server::free_port());
+    let env = [("SLATH__SERVER__METRICS_LISTEN", listen.as_str())];
+    let w = World::start_env(CONFIG, &env);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    push(&w, &git, &tmp.path().join("work"), TWO);
+    w.s.db.execute(
+        "UPDATE ci_jobs SET queued_at = now() - interval '5 minutes' WHERE name = 'train'",
+    );
+    let start = Instant::now();
+    loop {
+        let all = Client::new(&format!("http://{listen}"))
+            .get("/metrics")
+            .body;
+        let value = |name: &str| {
+            let line = all.lines().find(|l| l.starts_with(name));
+            line.and_then(|l| l.split_once("} ")?.1.parse::<i64>().ok())
+        };
+        if value("slath_ci_jobs{state=\"queued\"") == Some(2) {
+            assert_eq!(value("slath_ci_jobs{state=\"running\""), Some(0), "{all}");
+            let wait = value("slath_ci_longest_wait_seconds").unwrap();
+            assert!((300..360).contains(&wait), "{all}");
+            return;
+        }
+        assert!(start.elapsed() < Duration::from_secs(40), "{all}");
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
