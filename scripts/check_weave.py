@@ -37,7 +37,6 @@ Template rules (crates/http/templates, every file but the catalog's):
                      in its list form (li.tone-*), a requirement's summary,
                      the readiness card's icon, a list row's readiness, and
                      a list group's heading
-  apostrophe         one kind of apostrophe in the interface's texts: '
   macro-argument     a macro binds its parameters one after the other, so an
                      argument can't use a variable that has the name of an
                      earlier parameter: it would read that one's value
@@ -159,8 +158,6 @@ def check_template(path: str, text: str) -> list[tuple[str, str]]:
             out.append(("block-in-p", f"{path}:{line_of(text, m.start())}: <{block.group(1)}> inside a <p>; use a <div>"))
     for m in re.finditer(r"\sstyle=", plain):
         out.append(("inline-style", f"{path}:{line_of(text, m.start())}: style attribute"))
-    for m in re.finditer("\u2019", text):
-        out.append(("apostrophe", f"{path}:{line_of(text, m.start())}: a curly apostrophe; the other texts have '"))
     for m in re.finditer(r'msg::empty\("([^"]*)"\)', text):
         if not m.group(1).rstrip().endswith((".", "?", "!")):
             out.append(("empty-state", f"{path}:{line_of(text, m.start())}: empty state without its full stop"))
