@@ -22,7 +22,7 @@ the release tag. It doesn’t prove that the code has no bugs.
 Download the file for your machine and verify it:
 
 ```sh
-v=0.4.1
+v=0.5.0
 gh release download "v$v" --repo slath-org/slath --pattern "slath-$v-x86_64-linux"
 gh attestation verify "slath-$v-x86_64-linux" --repo slath-org/slath \
     --signer-workflow slath-org/slath/.github/workflows/release.yml \

@@ -8,6 +8,22 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-02
+
+CI that runs on your own machines and reads the workflow syntax of GitHub Actions, a merge queue, releases with notes and files, private reports of security problems, and search in files and merge requests. Four changes may need something from you; see `docs/admin/upgrading.md` before upgrading.
+
+### Security
+
+- Merge when ready merges only the commit you saw when you turned it on; one that someone pushed at the same moment could be merged, too.
+- Files that can make an agent or editor run something, such as `.claude/`, `.mcp.json`, and `.vscode/`, are sensitive paths: bots can’t push them.
+- The Check out menu of a merge request warns when it changes such files, before you open them in an agent or editor.
+- The audit log of an organization no longer shows its owners the IP addresses of others. Administrators of the server still see them.
+- A link, an API request, or a mention with a commit ID always means that commit, also when a branch or tag has the same name.
+- New branches and tags can’t be named like a full commit ID; existing ones can still be moved and deleted.
+- Imports leave out branches named `mr/…`: Slath uses these names for merge requests, which could overwrite an imported branch unnoticed.
+- A fork that’s locked because its owner can’t read the original anymore no longer shows up in lists and searches; its pages were hidden already.
+- Updates ammonia to 4.2.9 for RUSTSEC-2026-0716 and RUSTSEC-2026-0756. Slath wasn’t affected by either of them.
+
 ### Added
 
 - Slath runs CI: workflows in the syntax of GitHub Actions start with a push, a merge request, on a schedule, or by hand, and each job reports a check.
@@ -18,86 +34,82 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Code from people who can’t write to a repository runs in CI only after an approval, which gives it no secrets.
 - CI jobs can keep files for people and later jobs, cache what they download, and use secrets and variables of the repository or organization.
 - Workflows take actions from mirrors on your own server, which `slath admin actions-mirror sync` fills, so jobs work without the internet.
-- Settings show what each runner does, how long jobs wait for one, and which jobs none can take.
-- The agent sandbox has an example of an agent that evaluates its own merge request, reports what it finds, and fixes it until CI passes.
+- CI jobs can sign in to other services without a stored password (`id-token: write`); what they show has the same form as on GitHub.
+- A CI job of an outside contribution that needs a trusted machine says so, and after a review you can run it as trusted: “Run trusted” on its page.
 - `slath ci lint` checks CI workflows without a server and shows each problem in its line.
 - `slath ci lint --fix` moves expressions such as `${{ github.head_ref }}` out of scripts and into variables, so they can’t run as code.
 - `slath ci plan` shows which CI jobs a push or merge request would run, and what changes in the workflows, before it happens.
-- A merge request that changes CI workflows shows what: jobs, permissions, secrets, runners, and triggers, before and after; also in the API and MCP.
 - `slath ci run` runs CI jobs in containers on your own machine, with what you haven’t committed yet, and without asking the server.
 - `slath ci run --may-build-images` lets jobs build container images with Buildah, without a privileged container.
 - `slath ci pin` replaces the tags of actions in workflows with the commits they point to.
+- A merge request that changes CI workflows shows what: jobs, permissions, secrets, runners, and triggers, before and after; also in the API and MCP.
 - The API checks workflow files with `POST …/ci/lint`; `[ci.script_inputs]` names more action inputs that can’t contain expressions.
-- The user guide has pages on connecting Git, repositories and roles, issues, writing texts, notifications, and protecting branches and tags.
-- The long guides on agents and merge requests are now several shorter ones, for example on work orders, reviewing, merging, checks, and review tiers.
-- A page in the documentation lists all commands of the `slath` program and says where you can read more.
-- The documentation lists the workflow syntax Slath reads, and why the rest of GitHub’s isn’t supported.
-- The documentation compares Slath’s CI with GitHub Actions and other systems, and explains why Slath has its own runner.
-- A work order limits how long CI works for it (`max_ci_minutes`, 500 by default). Its page shows how much is used.
-- What bots push can run CI without an approval and without secrets, on runners that are there for one job. An admin of the repository switches it on.
-- With `fails-without-change` in a job, Slath runs it again without the merge request’s change and says whether its tests fail there.
-- The documentation shows how to bring workflows from GitHub: what to change, and which commands do it for you.
-- Agents can wait for a change instead of polling: `wait` on the iteration endpoint and on a work order’s state, through the API and MCP.
+- CI workflows can ask which projects and path classes a change touches (`slath.affected`), without fetching the history.
+- A build tool can report which of its targets a commit affects with its check; the merge request shows them there.
+- Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
+- Settings show what each runner does, how long jobs wait for one, and which jobs none can take.
+- Metrics say how many CI jobs wait for a runner and for how long the oldest one has waited.
 - A merge queue lands changes one after the other, each tested as the commit the branch will point to; nobody has to update branches anymore.
+- A merge queue can have lanes: changes to different projects of a repository are tested and land independently of each other.
+- When many changes wait, a merge queue can test several as one commit. If they fail, smaller parts find the cause, and only that change leaves.
+- The ledger of a merge request says which commit its merge queue tested, and what else landed before it.
 - Webhooks can send `merge_queue`, so that other CI systems test what the queue would land.
 - What landed with less than the full review stays on a list until a second person has looked at it, who can also revert it from there.
 - Branch protection shows for each review tier how much of what landed was later reverted or soon changed again; also in the API.
 - A check can propose a review tier: Slath records it, never applies it, and shows how the changes with that proposal turned out.
-- Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
-- CI jobs can sign in to other services without a stored password (`id-token: write`); what they show has the same form as on GitHub.
+- Organizations can set after how many days a merge request counts as stalled, for all their repositories that don’t set it themselves.
 - An agent can run as a CI job and claim its bot’s work orders without a stored token: add the workflow on the bot’s page.
-- A CI job of an outside contribution that needs a trusted machine says so, and after a review you can run it as trusted: “Run trusted” on its page.
-- Releases through the API: prepare a tag’s notes and files as a draft, then publish them for good. Bots and CI jobs can prepare one, too.
-- Files of releases have addresses that never lead to another file. `releases/feed.json` lists the releases for programs that look for updates.
-- Issues can start from templates in `.slath/issue_templates/`, in the format of GitHub and Forgejo, with labels and assignees.
-- `/api/v1/repos/{ns}/{repo}/templates` tells programs which templates a repository has for issues and merge requests.
-- The template for merge requests always comes from the default branch, not from the target branch.
+- What bots push can run CI without an approval and without secrets, on runners that are there for one job. An admin of the repository switches it on.
+- With `fails-without-change` in a job, Slath runs it again without the merge request’s change and says whether its tests fail there.
+- A work order limits how long CI works for it (`max_ci_minutes`, 500 by default). Its page shows how much is used.
+- Agents can wait for a change instead of polling: `wait` on the iteration endpoint and on a work order’s state, through the API and MCP.
+- The agent sandbox has an example of an agent that evaluates its own merge request, reports what it finds, and fixes it until CI passes.
 - Releases have pages: prepare notes and files for a tag, then publish them. The front page of a repository shows the latest release.
+- Files of releases have addresses that never lead to another file. `releases/feed.json` lists the releases for programs that look for updates.
+- Releases through the API: prepare a tag’s notes and files as a draft, then publish them for good. Bots and CI jobs can prepare one, too.
 - The documentation shows how a workflow publishes a release when you push a tag, without a stored token.
+- Issues can start from templates in `.slath/issue_templates/`, in the format of GitHub and Forgejo, with labels and assignees.
+- The template for merge requests always comes from the default branch, not from the target branch.
+- `/api/v1/repos/{ns}/{repo}/templates` tells programs which templates a repository has for issues and merge requests.
 - People can report security problems in private: only the maintainers and those they add see it. Turn it on in the repository’s settings.
 - A solved private report can be published as an issue, with its comments, files, and history.
 - Private reports have an API and a token scope of their own, `reports:write`, so agents with other tokens never read them.
-- Accounts that strangers have made lately can open only so many issues, merge requests, comments, and repositories a day (`limits.new_account_*`).
-- On servers where anybody can make an account, people can report spam and abuse to the administrators, who get a list of what was reported.
-- You can block accounts, and organizations can, too: they can only read in your repositories, and you hear nothing from them.
-- Administrators can hide everything a suspended account has written, and show it again later.
 - A repository can have a member look at merge requests from outside first: until then, nobody is asked, nobody is notified, and CI doesn’t start.
 - A repository can limit how many merge requests one person from outside has open, or take them from members and trusted contributors only.
 - Members can close a merge request with a reason, such as spam or a duplicate; its author reads it, and only a member can reopen it.
-- CI workflows can ask which projects and path classes a change touches (`slath.affected`), without fetching the history.
-- A build tool can report which of its targets a commit affects with its check; the merge request shows them there.
-- A merge queue can have lanes: changes to different projects of a repository are tested and land independently of each other.
-- When many changes wait, a merge queue can test several as one commit. If they fail, smaller parts find the cause, and only that change leaves.
-- The ledger of a merge request says which commit its merge queue tested, and what else landed before it.
+- You can block accounts, and organizations can, too: they can only read in your repositories, and you hear nothing from them.
+- On servers where anybody can make an account, people can report spam and abuse to the administrators, who get a list of what was reported.
+- Administrators can hide everything a suspended account has written, and show it again later.
+- Accounts that strangers have made lately can open only so many issues, merge requests, comments, and repositories a day (`limits.new_account_*`).
 - Search in the files of a repository at any branch, tag, or commit, by text or regular expression: on a page, through the API, and as the MCP tool `search_code`.
-- Organizations can set after how many days a merge request counts as stalled, for all their repositories that don’t set it themselves.
-- `/robots.txt` lets search engines read repositories, issues, and releases, and keeps crawlers out of old versions, blame, and archives; `server.robots_file` replaces it.
-- Releases and the image have the license texts of all Rust crates in the binaries, and the image has that of its Git.
-- The documentation explains how to monitor Slath: health checks, metrics, logs, and the audit log.
-- The documentation lists all settings with their defaults on one page.
-- Administrators can show links under every page, such as an imprint or a privacy policy, with `ui.footer_links`.
 - Search finds merge requests by title, description, and comments: on the search page, through the API, and as the MCP tool `search_merge_requests`.
-- Administrators can turn off the issues of a repository under Settings → General, and turn them on again. The issues are kept.
-- Metrics say how many CI jobs wait for a runner and for how long the oldest one has waited.
 - The API says which commit a merge request landed as (`merged_oid`), also in the answer to a merge.
 - Your work shows new accounts how to start: create a repository or import one.
-- JSON Schemas describe the output of all commands with `--output json`, now also of `upgrade`, `backup`, `fsck`, `migrate`, `setup`, `config`, and `version`.
+- Administrators can turn off the issues of a repository under Settings → General, and turn them on again. The issues are kept.
+- Administrators can show links under every page, such as an imprint or a privacy policy, with `ui.footer_links`.
+- `/robots.txt` lets search engines read repositories, issues, and releases, and keeps crawlers out of old versions, blame, and archives; `server.robots_file` replaces it.
 - `slath upgrade --check` also checks whether there’s enough disk space for the backup.
 - `slath config check` also checks the files with the password for mail and with the secrets for single sign-on.
+- JSON Schemas describe the output of all commands with `--output json`, now also of `upgrade`, `backup`, `fsck`, `migrate`, `setup`, `config`, and `version`.
+- Releases and the image have the license texts of all Rust crates in the binaries, and the image has that of its Git.
+- The documentation shows how to bring workflows from GitHub: what to change, and which commands do it for you.
+- The documentation lists the workflow syntax Slath reads, and why the rest of GitHub’s isn’t supported.
+- The documentation compares Slath’s CI with GitHub Actions and other systems, and explains why Slath has its own runner.
+- The documentation explains how to monitor Slath: health checks, metrics, logs, and the audit log.
+- The documentation lists all settings with their defaults on one page.
+- A page in the documentation lists all commands of the `slath` program and says where you can read more.
+- The user guide has pages on connecting Git, repositories and roles, issues, writing texts, notifications, and protecting branches and tags.
+- The long guides on agents and merge requests are now several shorter ones, for example on work orders, reviewing, merging, checks, and review tiers.
 
 ### Changed
 
 - Push protection no longer stops a push for passwords of local development setups, such as `postgres://postgres:postgres@localhost`.
 - The documentation and the interface use typographic quotes and apostrophes, and code keeps the straight ones.
 - The API’s lists of issues and merge requests answer an unknown `state` or `sort` with 422 instead of the list of open entries.
-- Files that can make an agent or editor run something, such as `.claude/`, `.mcp.json`, and `.vscode/`, are sensitive paths: bots can’t push them.
-- The Check out menu of a merge request warns when it changes such files, before you open them in an agent or editor.
 - The API needs `expected_head_oid` to turn on merge when ready, as for merging; without it, the answer is `422`.
-- New branches and tags can’t be named like a full commit ID; existing ones can still be moved and deleted.
 - The container image contains Git 2.98.0. Other installations can keep Git 2.56.1 or newer.
 - The page of an empty repository starts a new one with `git clone`, which also works with Git 3.0, where `git init` makes SHA-256 repositories.
 - The audit log shows names with links instead of IDs, and details without the notation of JSON.
-- The audit log of an organization no longer shows its owners the IP addresses of others. Administrators of the server still see them.
 - The cells of a table’s row start on the same line of text, and opening details in one of them no longer moves the others.
 - The first push to a new repository sets its default branch if the branch has another name, such as `master`.
 - `slath admin apply` refuses to run as root if the data directory belongs to another user. Before, it left files that the server couldn’t read.
@@ -129,23 +141,18 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The history of a file with a name such as `[id].tsx` shows only its own commits, and no longer those of files that match the name as a pattern.
 - The Compose archive of a release now also has the example scripts of the agent sandbox, which the guides describe.
 - Saving a webhook’s form keeps its work order events, and payloads without text say which work order they are about.
-- A fork that’s locked because its owner can’t read the original anymore no longer shows up in lists and searches; its pages were hidden already.
 - When the server can’t check a password, for example for lack of memory, it says so instead of calling the password wrong.
 - Checkboxes and radio buttons in forms line up with their labels.
-- Merge when ready merges only the commit you saw when you turned it on; one that someone pushed at the same moment could be merged, too.
-- Imports leave out branches named `mr/…`: Slath uses these names for merge requests, which could overwrite an imported branch unnoticed.
 - The API accepts an empty request that names a JSON type where the body is optional; it answered `400`.
 - `slath --help` describes `upgrade` again; its description stood at `docs`.
 - Opening a very large file, its blame, or a large diff no longer delays the answers to other people’s requests.
 - A push whose checks take longer than 5 seconds, such as the first push of a large repository, is no longer refused.
-- A link, an API request, or a mention with a commit ID always means that commit, also when a branch or tag has the same name.
 - The default branch can only be set to a branch that exists; before, a typo left the repository’s pages without files.
 - File pages and file requests stay fast in repositories with tens of thousands of branches.
 - The `Link` header of the API’s lists keeps the filters of the request; the next page used to list everything.
 - The API accepts the word `Bearer` in any case, as HTTP says; it answered `401` to `bearer`.
 - Each check of a commit or merge request keeps its icon beside its name, also if its text is long.
 - Text in backticks shows as code in the descriptions of checks.
-- Updates ammonia to 4.2.9 for RUSTSEC-2026-0716 and RUSTSEC-2026-0756. Slath wasn’t affected by either of them.
 - The API says which member of a request is missing, unknown, or of the wrong type; before, it often answered only “Validation failed”.
 - On phones, values in tables such as the rules of branch protection stay together beside their label instead of breaking apart.
 - On phones less than 390 pixels wide, pages no longer move sideways: the bar at the top fits, and so does the full ID of a commit.
@@ -992,7 +999,8 @@ First release: self-hosted Git and Jujutsu hosting for small teams.
 - API tokens without `user:read` could list the user’s organizations and their members.
 - API tokens without `repo:read` could list the user’s private repositories.
 
-[Unreleased]: https://github.com/slath-org/slath/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/slath-org/slath/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/slath-org/slath/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/slath-org/slath/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/slath-org/slath/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/slath-org/slath/compare/v0.2.0...v0.3.0

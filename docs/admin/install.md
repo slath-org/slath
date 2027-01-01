@@ -37,7 +37,7 @@ permissions](#users-and-permissions).
 
    ```sh
    mkdir slath && cd slath
-   v=0.4.1
+   v=0.5.0
    for f in compose.yml Caddyfile postgres-init.sh .env.example; do
        curl -fsSLO "https://raw.githubusercontent.com/slath-org/slath/v$v/deploy/compose/$f"
    done
