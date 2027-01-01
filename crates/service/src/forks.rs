@@ -146,19 +146,15 @@ impl Services {
         if let Some(ns_id) = self.can_create_in(subject, &input.namespace).await?
             && slath_db::repos::name_in_use(&self.pool, ns_id, &name).await?
         {
-            let mut k = 1;
-            let free = loop {
-                let candidate = format!("{name}-{k}");
-                if !slath_db::repos::name_in_use(&self.pool, ns_id, &candidate).await? || k > 99 {
-                    break candidate;
+            let mut why = "A repository with this name already exists.".to_owned();
+            for k in 1..100 {
+                let free = format!("{name}-{k}");
+                if !slath_db::repos::name_in_use(&self.pool, ns_id, &free).await? {
+                    why = format!("A repository with this name already exists; how about {free}?");
+                    break;
                 }
-                k += 1;
-            };
-            return Err(ServiceError::invalid(
-                "name",
-                "taken",
-                format!("A repository with this name already exists; how about {free}?"),
-            ));
+            }
+            return Err(ServiceError::invalid("name", "taken", why));
         }
         let plan = ForkPlan {
             parent: parent.repo.id,

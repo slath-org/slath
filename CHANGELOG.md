@@ -94,6 +94,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- The name suggested for a fork is always free; after 99 forks with the same name, there’s no suggestion.
 - When you push the merge of a branch and delete the branch right after, the merge request keeps the branch’s last version, even if recording it during the push failed.
 - If handling a push is repeated after an error, merge requests no longer note twice that a change has possibly landed.
 - With Docker and Podman, a few attempts with an unknown SSH key no longer lock out everybody whose connections arrive with the same address.
