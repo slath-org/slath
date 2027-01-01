@@ -303,23 +303,28 @@ pub fn apply(path: &Path, file: &Path, format: OutputFormat) -> ExitCode {
         Ok(rt) => rt,
         Err(e) => return fail(format, &e),
     };
+    let mut changes = Vec::new();
     let result = rt.block_on(async {
         let svc = services(path).await?;
-        svc.apply(plan).await.map_err(|e| describe(&e))
+        owns_data_dir(&svc.config.storage.data_dir)?;
+        svc.apply(plan, &mut changes)
+            .await
+            .map_err(|e| describe(&e))
     });
-    let changes = match result {
-        Ok(c) => c,
-        Err(e) => return fail(format, &e),
-    };
+    // Also after an error: a new password is known only here.
+    let mut error = result.err();
     let mut out = Vec::new();
     for c in &changes {
         let mut printed = None;
         if let Some(secret) = &c.secret {
-            match &c.file {
-                Some(f) => {
-                    if let Err(e) = write_secret(&resolve(f), secret.expose()) {
-                        return fail(format, &e);
-                    }
+            let written = c
+                .file
+                .as_ref()
+                .map(|f| write_secret(&resolve(f), secret.expose()));
+            match written {
+                Some(Ok(())) => {}
+                Some(Err(e)) => {
+                    error.get_or_insert(e);
                 }
                 None => printed = Some(secret.expose().clone()),
             }
@@ -343,19 +348,55 @@ pub fn apply(path: &Path, file: &Path, format: OutputFormat) -> ExitCode {
                 changes.len(),
                 if changes.len() == 1 { "" } else { "s" }
             );
+            if let Some(e) = &error {
+                eprintln!("slath: {e}");
+            }
         }
-        OutputFormat::Json => print_json(&json!({
-            "ok": true,
-            "changes": out.iter().map(|(c, printed)| json!({
-                "kind": c.kind,
-                "name": c.name,
-                "action": c.action,
-                "file": c.file,
-                "password": printed,
-            })).collect::<Vec<_>>(),
-        })),
+        OutputFormat::Json => {
+            let changes: Vec<_> = out
+                .iter()
+                .map(|(c, printed)| {
+                    json!({
+                        "kind": c.kind,
+                        "name": c.name,
+                        "action": c.action,
+                        "file": c.file,
+                        "password": printed,
+                    })
+                })
+                .collect();
+            print_json(&match &error {
+                None => json!({"ok": true, "changes": changes}),
+                Some(e) => json!({"ok": false, "error": e, "changes": changes}),
+            });
+        }
     }
-    ExitCode::SUCCESS
+    if error.is_some() {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Refuses to go on as root if the server runs as somebody else. Git would
+/// make repositories that belong to root, which the server can't write to.
+fn owns_data_dir(dir: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(m) = std::fs::metadata(dir) else {
+        return Ok(());
+    };
+    if m.uid() == 0 || !nix::unistd::geteuid().is_root() {
+        return Ok(());
+    }
+    let user = nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(m.uid()));
+    let name = match user {
+        Ok(Some(u)) => u.name,
+        _ => format!("user {}", m.uid()),
+    };
+    Err(format!(
+        "run this as {name}, who owns {}; what root creates there can't be used by the server",
+        dir.display()
+    ))
 }
 
 /// `slath fsck [--reconcile] [--repo ID]`.

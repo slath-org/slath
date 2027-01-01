@@ -21,3 +21,8 @@ text = "Files that can make an agent or editor run something, such as .claude/, 
 id = "api-lists-refuse-unknown-filters"
 severity = "recommended"
 text = "The API's lists of issues and merge requests answer 422 to a state or sort they don't know, such as state=opened. Until now they answered with the open entries, newest first. Correct scripts that relied on it."
+
+[[action]]
+id = "admin-apply-not-as-root"
+severity = "recommended"
+text = "slath admin apply refuses to run as root if the data directory belongs to another user, since the server couldn't read what it created. Have your scripts run it as the user of the server, for example with sudo -u slath. With Docker Compose, nothing changes."

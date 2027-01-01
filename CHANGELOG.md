@@ -96,6 +96,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The audit log of an organization no longer shows its owners the IP addresses of others. Administrators of the server still see them.
 - The cells of a table’s row start on the same line of text, and opening details in one of them no longer moves the others.
 - The first push to a new repository sets its default branch if the branch has another name, such as `master`.
+- `slath admin apply` refuses to run as root if the data directory belongs to another user. Before, it left files that the server couldn’t read.
 - Labels, milestones, and attachments also work when a repository’s issues are turned off, because merge requests and releases use them.
 
 ### Fixed
@@ -159,6 +160,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - An organization’s audit log is in its side menu now. Owners had to know its address before, and it showed the menu of the administration.
 - Deleting an account no longer asks for repositories to be transferred, which isn’t possible.
 - A push with a token that can’t push says so and names the scope it needs, and the page for new tokens preselects it.
+- If `slath admin apply` stops with an error, it still prints the passwords and tokens that it has made.
 
 ## [0.4.1] - 2026-12-22
 

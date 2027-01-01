@@ -219,9 +219,9 @@ impl Services {
     }
 
     /// Applies a bootstrap plan (the system acting). Stops at the first
-    /// error; what was applied before it stays.
-    pub async fn apply(&self, plan: Plan) -> Result<Vec<Change>> {
-        let mut changes = Vec::new();
+    /// error; what was applied before it stays, and is in `changes`. The
+    /// passwords and tokens in there exist nowhere else.
+    pub async fn apply(&self, plan: Plan, changes: &mut Vec<Change>) -> Result<()> {
         for u in plan.users {
             if slath_db::users::get_by_name(&self.pool, u.username.trim())
                 .await?
@@ -411,7 +411,7 @@ impl Services {
             )
             .await;
         }
-        Ok(changes)
+        Ok(())
     }
 
     async fn access_for_apply(

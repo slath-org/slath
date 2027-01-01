@@ -136,3 +136,48 @@ fn conf_ops_08_apply_refuses_bad_plans_without_partial_secrets() {
     }
     assert!(!dir.path().join("t").exists());
 }
+
+/// What an entry has created before another one fails stays, and its
+/// password exists nowhere but in the output and the file.
+#[test]
+fn a_run_that_fails_still_hands_out_the_passwords_it_made() {
+    let s = TestServer::start_with(&[]);
+    let dir = tempfile::tempdir().unwrap();
+    let seed = dir.path().join("seed.toml");
+    std::fs::write(
+        &seed,
+        r#"
+[[users]]
+username = "eva"
+email = "eva@example.org"
+
+[[users]]
+username = "finn"
+email = "finn@example.org"
+password_file = "finn-password"
+
+[[bots]]
+name = "helper"
+owner = "nobody"
+"#,
+    )
+    .unwrap();
+    let run = || {
+        let (ok, out, err) = s.slath(
+            &["admin", "apply", seed.to_str().unwrap(), "--output", "json"],
+            None,
+        );
+        assert!(!ok, "{out}{err}");
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    let v = run();
+    assert_eq!(v["ok"], false, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("nobody"), "{v}");
+    assert_eq!(v["changes"].as_array().unwrap().len(), 2, "{v}");
+    let _ = s.login("eva", v["changes"][0]["password"].as_str().unwrap());
+    assert_eq!(v["changes"][1]["password"], Value::Null);
+    let finn = std::fs::read_to_string(dir.path().join("finn-password")).unwrap();
+    let _ = s.login("finn", finn.trim());
+    // Nothing is made again.
+    assert_eq!(run()["changes"], json!([]));
+}

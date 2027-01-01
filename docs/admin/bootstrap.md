@@ -11,9 +11,14 @@ a script, for example for tests, for a demo, or for AI agents, or if you want
 to create the first accounts of a new installation.
 
 ```sh
-slath admin apply seed.toml
-slath admin apply seed.toml --output json
+sudo -u slath slath admin apply seed.toml
+sudo -u slath slath admin apply seed.toml --output json
 ```
+
+The command creates repositories on its own, so it has to run as the user that
+the server runs as, which is `slath` in a normal installation. This user also
+needs to be able to write to the folder with your file if Slath should put
+passwords or tokens there.
 
 You can run the same file as often as you like. Slath only creates what’s
 missing and leaves everything else as it is, so the second run reports
@@ -22,11 +27,13 @@ a bot or a role for a collaborator, Slath changes the existing value to match.
 It never deletes or renames anything.
 
 If Slath can’t apply an entry, the command stops with an error. Everything it
-has done before that stays, so you can fix the file and run the command again.
+has done before that stays, and you still get the passwords it has made for new
+accounts, so you can fix the file and run the command again.
 
-The audit log records each change as an action of the account that owns what
-was created. For a repository, that’s the owner of its namespace. Each run that
-changes something also adds one `admin.apply` entry.
+In the audit log, organizations, their members, repositories, and collaborators
+are recorded as actions of the owner. Accounts, bots, and tokens are recorded
+as actions of the system. Each run that changes something also adds one
+`admin.apply` entry.
 
 ## The file
 

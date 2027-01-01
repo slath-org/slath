@@ -236,6 +236,11 @@ you have to rename those yourself.
   `state` or `sort`, for example `state=opened`. Until now, they returned the
   open entries in this case, with the newest first. If one of your scripts
   relies on this, please correct it.
+- **`slath admin apply` doesn’t run as root anymore.** If the data directory
+  belongs to another user, the server couldn’t read the repositories that root
+  has created there, so the command now refuses. If one of your scripts calls
+  it, have it run as the server’s user, for example with `sudo -u slath`. With
+  Docker Compose, nothing changes.
 
 ### 0.4.1
 
