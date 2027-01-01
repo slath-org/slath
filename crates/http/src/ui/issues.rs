@@ -104,7 +104,7 @@ struct ListPage {
 
 impl ListPage {
     fn label_href(&self, name: &str) -> String {
-        super::labels::filter_href(&self.header.namespace, &self.header.name, "labels", name)
+        super::labels::filter_href(&self.header, "labels", name)
     }
 }
 
@@ -603,7 +603,7 @@ struct IssuePage {
 
 impl IssuePage {
     fn label_href(&self, name: &str) -> String {
-        super::labels::filter_href(&self.header.namespace, &self.header.name, "labels", name)
+        super::labels::filter_href(&self.header, "labels", name)
     }
 }
 

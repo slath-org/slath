@@ -137,7 +137,7 @@ async fn list(
     let has_more = reports.len() > usize::try_from(PAGE).unwrap_or(usize::MAX);
     let shown = usize::try_from(PAGE).unwrap_or(usize::MAX);
     Ok(render(&ListPage {
-        header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+        header: RepoHeader::load(&state, &a, &s.subject, "reports").await,
         state: state_name,
         open,
         closed,
@@ -201,17 +201,23 @@ async fn new_page(
     errors: Vec<FieldError>,
 ) -> Result<Response, AppError> {
     let a = state.services.can_report(s, of).await?;
-    let issues = format!("/{}/{}/issues", a.repo.namespace, a.repo.name);
+    let from = match a.repo.issues_enabled {
+        true => (
+            format!("/{}/{}/issues", a.repo.namespace, a.repo.name),
+            "Issues",
+        ),
+        false => (list_path(&a), "Private reports"),
+    };
     let page = FormPage {
-        header: RepoHeader::load(state, &a, s, "issues").await,
+        header: RepoHeader::load(state, &a, s, "reports").await,
         ctx,
         heading: "Report a security problem",
-        levels: vec![(issues.clone(), "Issues")],
+        back: from.0.clone(),
+        levels: vec![from],
         is_new: true,
         title: Some(form.title),
         body: form.body,
         action: list_path(&a),
-        back: issues,
         upload: String::new(),
         errors,
     };
@@ -428,7 +434,7 @@ async fn report_page(
     let is_wrong = !entered.errors.is_empty();
     let how = outcome(&report.state, report.state_reason.as_deref());
     let page = ReportPage {
-        header: RepoHeader::load(state, &a, s, "issues").await,
+        header: RepoHeader::load(state, &a, s, "reports").await,
         ctx,
         list: list_path(&a),
         base: report_path(&a, id),
@@ -493,7 +499,7 @@ async fn edit_page(
     });
     let base = report_path(&a, id);
     let page = FormPage {
-        header: RepoHeader::load(state, &a, s, "issues").await,
+        header: RepoHeader::load(state, &a, s, "reports").await,
         ctx,
         heading: "Edit report",
         levels: vec![(list_path(&a), "Private reports"), (base.clone(), "Report")],
@@ -589,7 +595,7 @@ async fn comment_page(
     let (body, errors) = entered.unwrap_or((found.body, Vec::new()));
     let base = report_path(&a, id);
     let page = FormPage {
-        header: RepoHeader::load(state, &a, s, "issues").await,
+        header: RepoHeader::load(state, &a, s, "reports").await,
         ctx,
         heading: "Edit comment",
         levels: vec![(list_path(&a), "Private reports"), (base.clone(), "Report")],
@@ -793,7 +799,7 @@ async fn publish_page(
         }
     }
     let page = render(&PublishPage {
-        header: RepoHeader::load(state, &a, subject, "issues").await,
+        header: RepoHeader::load(state, &a, subject, "reports").await,
         ctx,
         list: list_path(&a),
         base: report_path(&a, id),

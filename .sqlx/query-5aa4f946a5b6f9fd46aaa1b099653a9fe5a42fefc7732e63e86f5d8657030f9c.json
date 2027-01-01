@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET issues_enabled = $2, updated_at = now()\n         WHERE id = $1 AND issues_enabled <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5aa4f946a5b6f9fd46aaa1b099653a9fe5a42fefc7732e63e86f5d8657030f9c"
+}

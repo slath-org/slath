@@ -117,7 +117,7 @@ impl Services {
         repo: &str,
     ) -> Result<(RepoAccess, Vec<Label>)> {
         let a = self
-            .issues_access(subject, ns, repo, Action::RepoRead)
+            .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
         let l = slath_db::labels::labels(&self.pool, a.repo.id).await?;
         Ok((a, l))
@@ -135,7 +135,7 @@ impl Services {
         description: &str,
     ) -> Result<()> {
         let a = self
-            .issues_access(subject, ns, repo, Action::LabelsManage)
+            .repo_access(subject, ns, repo, Action::LabelsManage)
             .await?;
         let mut errors: Vec<FieldError> = Vec::new();
         let name = clean("name", name, 50, "name")
@@ -190,7 +190,7 @@ impl Services {
         id: uuid::Uuid,
     ) -> Result<()> {
         let a = self
-            .issues_access(subject, ns, repo, Action::LabelsManage)
+            .repo_access(subject, ns, repo, Action::LabelsManage)
             .await?;
         if !slath_db::labels::delete_label(&self.pool, a.repo.id, id).await? {
             return Err(ServiceError::NotFound);
@@ -205,7 +205,7 @@ impl Services {
         repo: &str,
     ) -> Result<(RepoAccess, Vec<Milestone>)> {
         let a = self
-            .issues_access(subject, ns, repo, Action::RepoRead)
+            .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
         let m = slath_db::labels::milestones(&self.pool, a.repo.id).await?;
         Ok((a, m))
@@ -224,7 +224,7 @@ impl Services {
         open: bool,
     ) -> Result<()> {
         let a = self
-            .issues_access(subject, ns, repo, Action::MilestonesManage)
+            .repo_access(subject, ns, repo, Action::MilestonesManage)
             .await?;
         let mut errors: Vec<FieldError> = Vec::new();
         let title = clean("title", title, 100, "title")
@@ -280,7 +280,7 @@ impl Services {
         id: uuid::Uuid,
     ) -> Result<()> {
         let a = self
-            .issues_access(subject, ns, repo, Action::MilestonesManage)
+            .repo_access(subject, ns, repo, Action::MilestonesManage)
             .await?;
         if !slath_db::labels::delete_milestone(&self.pool, a.repo.id, id).await? {
             return Err(ServiceError::NotFound);

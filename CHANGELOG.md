@@ -76,6 +76,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The documentation explains how to monitor Slath: health checks, metrics, logs, and the audit log.
 - The documentation lists all settings with their defaults on one page.
 - Administrators can show links under every page, such as an imprint or a privacy policy, with `ui.footer_links`.
+- Administrators can turn off the issues of a repository under Settings → General, and turn them on again. The issues are kept.
 - Metrics say how many CI jobs wait for a runner and for how long the oldest one has waited.
 - The API says which commit a merge request landed as (`merged_oid`), also in the answer to a merge.
 
@@ -93,6 +94,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The audit log shows names with links instead of IDs, and details without the notation of JSON.
 - The audit log of an organization no longer shows its owners the IP addresses of others. Administrators of the server still see them.
 - The cells of a table’s row start on the same line of text, and opening details in one of them no longer moves the others.
+- Labels, milestones, and attachments also work when a repository’s issues are turned off, because merge requests and releases use them.
 
 ### Fixed
 

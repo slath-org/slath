@@ -196,7 +196,7 @@ impl Services {
         repo: &str,
     ) -> Result<RepoAccess> {
         let a = self
-            .issues_access(subject, ns, repo, Action::CommentCreate)
+            .repo_access(subject, ns, repo, Action::CommentCreate)
             .await?;
         self.require_confirmed(subject).await?;
         Ok(a)

@@ -95,13 +95,16 @@ pub struct RepoHeader {
     pub can_admin: bool,
     /// The repository has issues.
     pub issues: bool,
+    /// Without issues, whose page leads to them, the menu has the private
+    /// reports: it takes some, or the viewer sees one.
+    pub reports: bool,
     /// The repository has merge requests.
     pub merge_requests: bool,
     /// The repository had CI runs.
     pub runs: bool,
     /// The page's section: `code` (files), `commits`, `branches`, `tags`,
-    /// `forks`, `fork`, `projects`, `push`, `issues`, `merge-requests`, `runs`, or
-    /// `settings`.
+    /// `forks`, `fork`, `projects`, `push`, `issues`, `reports`,
+    /// `merge-requests`, `runs`, or `settings`.
     pub tab: &'static str,
     /// The viewer's subscription (`watching`, `ignoring`, `default`), shown
     /// to signed-in viewers on every repository page.
@@ -184,7 +187,10 @@ impl RepoHeader {
     #[must_use]
     pub fn area(&self) -> &'static str {
         match self.tab {
-            "issues" | "merge-requests" | "runs" | "settings" => self.tab,
+            "reports" if self.issues => "issues",
+            // The labels and milestones of a repository without issues.
+            "issues" if !self.issues => "merge-requests",
+            "issues" | "reports" | "merge-requests" | "runs" | "settings" => self.tab,
             _ => "code",
         }
     }
@@ -229,6 +235,7 @@ impl RepoHeader {
             archived: a.repo.state == RepoState::Archived,
             can_admin: a.can(subject, Action::RepoSettings),
             issues: a.repo.issues_enabled,
+            reports: false,
             merge_requests: false,
             runs: false,
             tab,
@@ -257,6 +264,10 @@ impl RepoHeader {
         let mut header = Self::new(a, subject, tab);
         header.merge_requests = state.services.mrs_enabled(a).await;
         header.runs = state.services.has_ci_runs(a).await;
+        if !header.issues {
+            let seen = state.services.open_reports(subject, a).await;
+            header.reports = a.repo.private_reports || matches!(seen, Ok(Some(_)));
+        }
         if header.area() == "code" {
             header.projects = state.services.repo_has_projects(a).await;
             header.tool = tool_choice(state, subject).await.unwrap_or_default();
@@ -649,6 +660,7 @@ fn status_message(s: Option<&str>) -> Option<&'static str> {
         "push-protection" => "Push protection changed.",
         "merge-requests" => "Merge request settings saved.",
         "private-reports" => "Private reports changed.",
+        "issues" => "Issues changed.",
         "context" => "Agent settings saved.",
         "archived" => "Repository archived. It’s read-only now.",
         "unarchived" => "Repository unarchived.",
@@ -790,18 +802,33 @@ impl MoreSettings {
     }
 }
 
+/// A single checkbox.
 #[derive(Deserialize)]
-struct PrivateReportsForm {
-    /// Checkbox.
+struct SwitchForm {
     #[serde(default)]
     on: Option<String>,
+}
+
+async fn save_issues(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo)): Path<(String, String)>,
+    Form(f): Form<SwitchForm>,
+) -> Result<Redirect, AppError> {
+    let a = settings_access(&state, &s.subject, &ns, &repo).await?;
+    let services = &state.services;
+    services
+        .set_issues_enabled(&s.subject, &a, f.on.is_some())
+        .await?;
+    let to = repo_url(&a, "/settings/general?status=issues");
+    Ok(Redirect::to(&to))
 }
 
 async fn save_private_reports(
     State(state): State<AppState>,
     RequireSession(s): RequireSession,
     Path((ns, repo)): Path<(String, String)>,
-    Form(f): Form<PrivateReportsForm>,
+    Form(f): Form<SwitchForm>,
 ) -> Result<Redirect, AppError> {
     let a = settings_access(&state, &s.subject, &ns, &repo).await?;
     let services = &state.services;
@@ -2540,6 +2567,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/settings/private-reports",
             Access::Resource,
             post(save_private_reports),
+        )
+        .route_as(
+            "/{ns}/{repo}/settings/issues",
+            Access::Resource,
+            post(save_issues),
         )
         .route_as(
             "/{ns}/{repo}/settings/context",

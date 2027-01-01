@@ -1,6 +1,6 @@
 {%- let issues_nav_base = "/" ~ header.namespace ~ "/" ~ header.name %}
 {%- call m::tabs("Issues") %}
-{%- call m::tab(issues_nav_base ~ "/issues", "Issues", section == "issues", "") %}{% endcall %}
+{%- if header.issues %}{%- call m::tab(issues_nav_base ~ "/issues", "Issues", section == "issues", "") %}{% endcall %}{%- endif %}
 {%- call m::tab(issues_nav_base ~ "/labels", "Labels", section == "labels", "") %}{% endcall %}
 {%- call m::tab(issues_nav_base ~ "/milestones", "Milestones", section == "milestones", "") %}{% endcall %}
 {%- endcall %}

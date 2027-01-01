@@ -111,7 +111,8 @@ and writing one with `issues:write`:
 | Change one | `PATCH /api/v1/repos/{ns}/{repo}/issues/{number}` with `title`, `body`, `state`, `state_reason`, `labels`, `assignees`, `milestone`, or `project` |
 | Comment | `POST /api/v1/repos/{ns}/{repo}/issues/{number}/comments` |
 | Manage labels and milestones | `/api/v1/repos/{ns}/{repo}/labels` and `/api/v1/repos/{ns}/{repo}/milestones` |
-| Search | `GET /api/v1/search/issues?q=` (with `repo` for one repository) and `GET /api/v1/search/repos?q=` |
+| Search | `GET /api/v1/search/issues?q=` and `GET /api/v1/search/merge-requests?q=` (with `repo` for one repository), and `GET /api/v1/search/repos?q=` |
+| Turn issues on or off | `PATCH /api/v1/repos/{ns}/{repo}` with `issues_enabled` and a token with `repo:write` |
 
 A token without `repo:read` finds only what’s public, like a visitor without an
 account.

@@ -4,7 +4,7 @@
 {%- let base = "/" ~ header.namespace ~ "/" ~ header.name %}
 <div class="page">
 {% include "repo/header.html" %}
-{%- call m::path_line() %}{% call m::path_level(ctx, base ~ "/issues", "Issues") %}{% endcall %}{% endcall %}
+{%- if header.issues %}{%- call m::path_line() %}{% call m::path_level(ctx, base ~ "/issues", "Issues") %}{% endcall %}{% endcall %}{%- endif %}
 <header class="page-head">
   <div class="page-head-row">
     <h1>Private reports</h1>

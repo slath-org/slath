@@ -31185,6 +31185,7 @@
           "default_branch",
           "archived",
           "private_reports",
+          "issues_enabled",
           "stalled_after_days",
           "stalled_after_from",
           "review_reminder_days",
@@ -31257,6 +31258,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "issues_enabled": {
+            "type": "boolean",
+            "description": "Whether it has issues. Where they're off, nobody can read or write\nany, and the ones it has are kept."
           },
           "name": {
             "type": "string"
@@ -33445,6 +33450,13 @@
               "string",
               "null"
             ]
+          },
+          "issues_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Turns issues on or off. The ones it has are kept."
           },
           "name": {
             "type": [

@@ -205,7 +205,7 @@ struct ProjectPage {
 
 impl ProjectPage {
     fn label_href(&self, name: &str) -> String {
-        super::labels::filter_href(&self.header.namespace, &self.header.name, "labels", name)
+        super::labels::filter_href(&self.header, "labels", name)
     }
 
     fn mr_label_href(&self, name: &str) -> String {

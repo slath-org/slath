@@ -1026,6 +1026,24 @@ pub async fn set_size(
 }
 
 /// Whether the repository has issues enabled.
+/// Turns the repository's issues on or off. Returns whether that changed
+/// anything.
+pub async fn set_issues_enabled(
+    exec: impl PgExecutor<'_>,
+    id: RepoId,
+    on: bool,
+) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        "UPDATE repositories SET issues_enabled = $2, updated_at = now()
+         WHERE id = $1 AND issues_enabled <> $2",
+        id.as_uuid(),
+        on
+    )
+    .execute(exec)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
 pub async fn issues_enabled(exec: impl PgExecutor<'_>, id: RepoId) -> Result<bool, DbError> {
     let r = sqlx::query_scalar!(
         "SELECT issues_enabled FROM repositories WHERE id = $1",

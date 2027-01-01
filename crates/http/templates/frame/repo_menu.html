@@ -4,6 +4,8 @@
 {%- call m::side_item(ctx, base, "code", "Code", header.area() == "code", "c") %}{% endcall %}
 {%- if header.issues %}
 {%- call m::side_item(ctx, base ~ "/issues", "circle-dot", "Issues", header.area() == "issues", "i") %}{% endcall %}
+{%- else if header.reports %}
+{%- call m::side_item(ctx, base ~ "/reports", "shield", "Private reports", header.area() == "reports") %}{% endcall %}
 {%- endif %}
 {%- if header.merge_requests %}
 {%- call m::side_item(ctx, base ~ "/merge-requests", "git-pull-request", "Merge requests", header.area() == "merge-requests", "m") %}{% endcall %}

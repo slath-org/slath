@@ -59,6 +59,9 @@ pub struct Repo {
     /// Whether people can report security problems privately, at
     /// `…/reports`.
     pub private_reports: bool,
+    /// Whether it has issues. Where they're off, nobody can read or write
+    /// any, and the ones it has are kept.
+    pub issues_enabled: bool,
     /// Days without activity after which an open merge request is
     /// stalled (the merge request list's Stalled view).
     pub stalled_after_days: i16,
@@ -116,6 +119,7 @@ pub(crate) fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         default_branch: r.default_branch.clone(),
         archived: r.state == RepoState::Archived,
         private_reports: r.private_reports,
+        issues_enabled: r.issues_enabled,
         stalled_after_days: r.stalled_after().0,
         stalled_after_from: r.stalled_after().1.as_str().to_owned(),
         review_reminder_days: r.review_reminder_days.clone(),
@@ -247,6 +251,8 @@ pub struct UpdateRepo {
     pub archived: Option<bool>,
     /// Whether people can report security problems privately.
     pub private_reports: Option<bool>,
+    /// Turns issues on or off. The ones it has are kept.
+    pub issues_enabled: Option<bool>,
     /// From 1 to 365; `null` is no value of its own, so its organization's
     /// counts, or 14.
     #[serde(default, deserialize_with = "present")]
@@ -382,6 +388,9 @@ pub async fn update_repo(
     }
     if let Some(on) = u.private_reports {
         svc.set_private_reports(&subject, (&ns, &repo), on).await?;
+    }
+    if let Some(on) = u.issues_enabled {
+        svc.set_issues_enabled(&subject, &a, on).await?;
     }
     if let Some(s) = for_mrs {
         svc.save_mr_settings(&subject, &a, s).await?;

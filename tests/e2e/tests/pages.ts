@@ -64,6 +64,8 @@ export const MIGRATED = [
   "/alice/pipeline/merge-requests/1",
   "/alice/queue/merge-queue",
   "/alice/lanes/merge-queue",
+  "/alice/lanes/labels", // a repository without issues
+  "/alice/lanes/reports",
   "/alice/demo/fork",
   "/alice/demo/sync?branch=main",
   "/-/new",

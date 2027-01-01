@@ -1974,6 +1974,12 @@ fn seed_lanes(server: &TestServer, git: &GitClient) {
     };
     let write = json!({"role": "write"});
     call(&token, "PUT", "/collaborators/e2e-checks", Some(write));
+    // It has no issues, but takes private reports.
+    let off = json!({"issues_enabled": false});
+    call(&token, "PATCH", "", Some(off));
+    server
+        .db
+        .execute("UPDATE repositories SET private_reports = true WHERE name = 'lanes'");
 
     let work = tempfile::tempdir().unwrap();
     let w = work.path();

@@ -59,6 +59,17 @@
   {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> push protection</span></button>{% endcall %}
 </form>
 </section>
+<section class="section" aria-labelledby="issues-heading">
+<h2 id="issues-heading">Issues</h2>
+<form method="post" action="{{ base }}/issues" class="form-layout" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::option("checkbox", "issues-on", "on", "1", "This repository has issues", header.issues, "If you turn them off, they’re hidden from everybody, but not deleted. You can turn them on again.") %}{% endcall %}
+  {%- if !header.issues %}
+  <p class="text-secondary">Merge requests can still use the repository’s <a href="/{{ header.namespace }}/{{ header.name }}/labels">labels</a> and <a href="/{{ header.namespace }}/{{ header.name }}/milestones">milestones</a>.</p>
+  {%- endif %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> issues</span></button>{% endcall %}
+</form>
+</section>
 <section class="section" aria-labelledby="mr-settings-heading">
 <h2 id="mr-settings-heading">Merge requests</h2>
 <form method="post" action="{{ base }}/merge-requests" class="form-layout" novalidate>

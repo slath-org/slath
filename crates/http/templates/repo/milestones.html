@@ -22,11 +22,13 @@
     <span class="item-state item-state-{{ v.m.state }}">{% call m::icon(ctx, "flag") %}{% endcall %}<span class="visually-hidden">{{ v.m.state }}</span></span>
     <div class="item-main">
       <a class="item-title" href="{{ v.href }}"><bdi>{{ v.m.title }}</bdi></a>
-      <p class="item-meta text-secondary">{% if v.m.state == "closed" %}Closed{% else if v.due.is_empty() %}No due date{% else %}Due <time datetime="{{ v.due }}">{{ v.due }}</time>{% endif %} · {{ v.m.closed_issues }} of {{ v.total }} issue{% if v.total != 1 %}s{% endif %} closed</p>
+      <p class="item-meta text-secondary">{% if v.m.state == "closed" %}Closed{% else if v.due.is_empty() %}No due date{% else %}Due <time datetime="{{ v.due }}">{{ v.due }}</time>{% endif %}{% if header.issues %} · {{ v.m.closed_issues }} of {{ v.total }} issue{% if v.total != 1 %}s{% endif %} closed{% endif %}</p>
       {%- if let Some(d) = v.m.description %}
       <p class="item-meta"><bdi>{{ d }}</bdi></p>
       {%- endif %}
+      {%- if header.issues %}
       <progress class="milestone-progress" max="100" value="{{ v.percent }}" aria-label="{{ v.m.title }}: {{ v.percent }}% complete">{{ v.percent }}%</progress>
+      {%- endif %}
     </div>
     {%- if manage %}
     <div class="item-actions">

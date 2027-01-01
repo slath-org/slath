@@ -14,7 +14,9 @@ then publish the report as an issue, so that everybody can learn from it.
 
 They’re off at first. As an administrator of the repository, you turn them on
 under **Settings → General → Security problems**. From then on, people who are
-signed in and open a new issue can choose **Report it privately** instead.
+signed in and open a new issue can choose **Report it privately** instead. If
+you’ve turned off the repository’s issues, the menu has **Private reports** in
+their place.
 
 If you turn them off again, nobody can file new reports, but you can still
 finish the ones you have.

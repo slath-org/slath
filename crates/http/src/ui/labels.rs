@@ -40,8 +40,9 @@ fn id(s: &str) -> Result<uuid::Uuid, AppError> {
     s.parse().map_err(|_| AppError::not_found())
 }
 
-/// A filter link for the issue list (`label:"name"`-style query).
-pub fn filter_href(ns: &str, repo: &str, key: &str, value: &str) -> String {
+/// A link to the issues with a label or milestone, or to the merge requests
+/// with it if the repository has no issues.
+pub fn filter_href(header: &RepoHeader, key: &str, value: &str) -> String {
     let mut v = String::new();
     for b in value.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
@@ -50,7 +51,12 @@ pub fn filter_href(ns: &str, repo: &str, key: &str, value: &str) -> String {
             v.push_str(&format!("%{b:02X}"));
         }
     }
-    format!("/{ns}/{repo}/issues?{key}={v}")
+    let (ns, repo) = (&header.namespace, &header.name);
+    let list = match header.issues {
+        true => "issues",
+        false => "merge-requests",
+    };
+    format!("/{ns}/{repo}/{list}?{key}={v}")
 }
 
 #[derive(Template)]
@@ -74,7 +80,7 @@ impl LabelsPage {
         error_for(&self.errors, field)
     }
     fn href(&self, l: &Label) -> String {
-        filter_href(&self.header.namespace, &self.header.name, "labels", &l.name)
+        filter_href(&self.header, "labels", &l.name)
     }
 }
 
@@ -266,6 +272,7 @@ async fn milestones_page(
     } else {
         StatusCode::UNPROCESSABLE_ENTITY
     };
+    let header = RepoHeader::load(state, &a, subject, "issues").await;
     let mut res = render(&MilestonesPage {
         manage: a.can(subject, Action::MilestonesManage),
         milestones: ms
@@ -280,15 +287,12 @@ async fn milestones_page(
                         m.closed_issues * 100 / total
                     },
                     total,
-                    href: format!(
-                        "{}&state=all",
-                        filter_href(&a.repo.namespace, &a.repo.name, "milestone", &m.title)
-                    ),
+                    href: format!("{}&state=all", filter_href(&header, "milestone", &m.title)),
                     m,
                 }
             })
             .collect(),
-        header: RepoHeader::load(state, &a, subject, "issues").await,
+        header,
         message,
         errors,
         editing,

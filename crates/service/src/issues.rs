@@ -136,6 +136,23 @@ impl Services {
         Ok(a)
     }
 
+    /// Turns the repository's issues on or off (administrators). Those it has
+    /// are kept, and are back once somebody turns them on again.
+    pub async fn set_issues_enabled(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        on: bool,
+    ) -> Result<()> {
+        self.authorize(subject, a, Action::RepoSettings)?;
+        if slath_db::repos::set_issues_enabled(&self.pool, a.repo.id, on).await? {
+            let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
+            let what = serde_json::json!({ "on": on });
+            self.audit(subject, "repo.issues", target, what).await;
+        }
+        Ok(())
+    }
+
     /// The issues of a repository and its `(open, closed)` counts.
     pub async fn issue_list(
         &self,

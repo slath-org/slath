@@ -124,3 +124,82 @@ fn a_mistake_in_the_form_changes_no_setting_and_keeps_what_was_entered() {
     assert_eq!(save("31", "2, 7").status, 303);
     assert_eq!(logged(), format!("{changes} repo.stalled_after"));
 }
+
+#[test]
+fn issues_can_be_turned_off_and_on_again() {
+    let s = TestServer::start();
+    let mut alice = s.login("alice", PASSWORD);
+    let scopes = ["repo:write", "issues:write"];
+    let token = slath_tests::http::create_token(&mut alice, "issues", &scopes);
+    let api = |method: &str, path: &str, body: Option<&Value>| {
+        let path = format!("{PATH}{path}");
+        s.client().api(method, &path, Some(&token), body)
+    };
+    let issue = json!({"title": "Zebras", "body": "Stripes"});
+    assert_eq!(api("POST", "/issues", Some(&issue)).status, 201);
+    let mut switch = |fields: &[(&str, &str)]| {
+        let (page, form) = (
+            "/alice/demo/settings/general",
+            "/alice/demo/settings/issues",
+        );
+        let r = submit(&mut alice, page, form, fields);
+        assert_eq!(r.status, 303, "{}", r.body);
+    };
+    let tab = r#"href="/alice/demo/issues""#;
+    let front = || s.login("alice", PASSWORD).get("/alice/demo").body;
+    let found = || {
+        let r = s
+            .client()
+            .api("GET", "/api/v1/search/issues?q=zebras", Some(&token), None);
+        r.json()["items"].as_array().unwrap().len()
+    };
+    assert!(front().contains(tab) && found() == 1);
+    switch(&[]);
+    assert_eq!(api("GET", "", None).json()["issues_enabled"], false);
+    assert_eq!(api("POST", "/issues", Some(&issue)).status, 404);
+    assert_eq!(api("GET", "/issues/1", None).status, 404);
+    assert!(!front().contains(tab) && found() == 0);
+    // Merge requests have labels, milestones, and images as well.
+    let mut reader = s.login("alice", PASSWORD);
+    let first = json!({"title": "First"});
+    let r = api("POST", "/milestones", Some(&first));
+    assert_eq!(r.status, 201, "{}", r.body);
+    for (page, filter) in [("labels", "labels=bug"), ("milestones", "milestone=First")] {
+        let r = reader.get(&format!("/alice/demo/{page}"));
+        assert_eq!(r.status, 200, "{page}: {}", r.body);
+        assert!(!r.body.contains("/alice/demo/issues"), "{}", r.body);
+        let menu = r#"<a href="/alice/demo/merge-requests" aria-current="page""#;
+        assert!(r.body.contains(menu), "{}", r.body);
+        let list = format!("/alice/demo/merge-requests?{filter}");
+        assert!(r.body.contains(&list), "{}", r.body);
+        assert_eq!(reader.get(&list).status, 200);
+    }
+    // The page of issues led to the private reports. Now the menu does.
+    let reports = r#"href="/alice/demo/reports""#;
+    assert!(!front().contains(reports));
+    let form = "/alice/demo/settings/private-reports";
+    let page = "/alice/demo/settings/general";
+    let r = submit(&mut reader, page, form, &[("on", "1")]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert!(front().contains(reports));
+    for page in ["reports", "reports/new"] {
+        let r = reader.get(&format!("/alice/demo/{page}"));
+        assert_eq!(r.status, 200, "{page}: {}", r.body);
+        assert!(!r.body.contains("/alice/demo/issues"), "{}", r.body);
+    }
+    let (kind, body) = slath_tests::http::multipart(&[("file", Some("a.txt"), b"a")]);
+    let auth = format!("Bearer {token}");
+    let headers = [("authorization", auth.as_str()), ("cookie", "")];
+    let path = format!("{PATH}/attachments");
+    let r = s
+        .client()
+        .request("POST", &path, &headers, Some((&kind, body)));
+    assert_eq!(r.status, 201, "{}", r.body);
+    switch(&[("on", "1")]);
+    assert_eq!(api("GET", "/issues/1", None).json()["title"], "Zebras");
+    let r = api("PATCH", "", Some(&json!({"issues_enabled": false})));
+    assert_eq!(r.json()["issues_enabled"], false, "{}", r.body);
+    let logged = "SELECT string_agg(data->>'on', ' ' ORDER BY created_at) FROM audit_events
+                   WHERE action = 'repo.issues'";
+    assert_eq!(s.db.query_one(logged), "false true false");
+}

@@ -22,7 +22,7 @@
   <input id="title" name="title" type="text" value="{{ title }}" maxlength="255"{% call f::described("title", "x", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::field("notes", "Notes", "Markdown. What’s new, and what to do when upgrading.", self.error("notes").unwrap_or_default(), true) %}
-  <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}"{% if header.issues %} data-upload="/{{ header.namespace }}/{{ header.name }}/-/attachments"{% endif %} data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}">
+  <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}" data-upload="/{{ header.namespace }}/{{ header.name }}/-/attachments" data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}">
   <textarea id="notes" name="notes" rows="12" autocomplete="off"{% call f::described("notes", "x", self.error("notes").unwrap_or_default()) %}{% endcall %}>{{ notes }}</textarea>
   </slath-editor>
   {%- endcall %}
