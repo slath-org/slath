@@ -15,7 +15,8 @@ fn write_schema_fixture() {
     // Webhooks need a reachable address; the fixture's points at the host.
     let s = TestServer::start_full(
         &[DEMO],
-        "[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n",
+        "[ci]\nenabled = true\n\
+         [webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n",
     );
     s.create_user("bob", PASSWORD, false);
     s.create_user("root-admin", PASSWORD, true);
@@ -371,6 +372,7 @@ fn write_schema_fixture() {
         json!({"target": {"issue": 1}, "bot": "demo-agent", "goal": "Fix the crash",
                "plan": "optional"}),
     );
+    crate::fixture_ci::write(&s, &git, work.path());
 
     let engine = std::env::var("SLATH_CONTAINER_ENGINE").unwrap_or_else(|_| "docker".to_owned());
     let container = std::env::var("SLATH_DEV_DB_CONTAINER")

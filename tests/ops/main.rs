@@ -11,6 +11,7 @@ mod compose;
 mod crash;
 mod doctor;
 mod fixture;
+mod fixture_ci;
 mod maintenance;
 mod setup;
 mod upgrade;
