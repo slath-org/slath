@@ -885,7 +885,7 @@ fn conf_review_03_interdiffs_are_labeled_exact_or_heuristic() {
     assert!(plain.contains("name=\"from\""), "{plain}");
     // The same version twice is its own diff.
     let same = page(&mut ui, &format!("{base}?from=2&rev=2"));
-    assert!(same.contains("the commit's own changes"), "{same}");
+    assert!(same.contains("the commit’s own changes"), "{same}");
     // The short form of the ID and a commit ID lead to the change too.
     page(&mut ui, &format!("/changes/{}", &id[..8]));
     let revs = page(&mut ui, "/interdiff?from=1&to=3");

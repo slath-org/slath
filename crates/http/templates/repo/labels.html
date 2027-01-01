@@ -59,7 +59,7 @@
 </form>
 </section>
 {%- if let Some(id) = editing %}
-{%- call f::danger("delete-label-heading", "Delete label", "Issues and merge requests lose the label. This can't be undone.") %}
+{%- call f::danger("delete-label-heading", "Delete label", "Issues and merge requests lose the label. This can’t be undone.") %}
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/labels/{{ id }}/delete">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- call f::buttons() %}<button type="submit" class="button button-danger">Delete label <bdi>{{ name }}</bdi></button>{% endcall %}

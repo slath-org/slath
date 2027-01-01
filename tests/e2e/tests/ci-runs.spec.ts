@@ -286,7 +286,7 @@ test("conf_ci_23_running_times_count_on_with_a_wrong_clock", async ({ page }) =>
 test("conf_ci_12_a_run_of_a_bot_says_what_it_waits_for", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/robots/runs/1");
-  await expect(page.getByText("Bots' code: runs without secrets, on a runner for one job")).toBeVisible();
+  await expect(page.getByText("Bots’ code: runs without secrets, on a runner for one job")).toBeVisible();
   // Nobody has to approve it, but a person may let it use other runners.
   await expect(page.getByRole("button", { name: "Let it use other runners" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve and run" })).toHaveCount(0);

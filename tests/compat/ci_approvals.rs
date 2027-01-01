@@ -91,7 +91,7 @@ fn conf_ci_03_an_approval_counts_for_one_commit() {
     let five = [&three[..], &["4 cancelled -", "5 awaiting_approval -"]].concat();
     assert_eq!(runs(&w), five);
     assert_eq!(approve(&w, &w.alice, 4).0, 200);
-    assert_eq!(runs(&w), five, "an old approval doesn't count for new code");
+    assert_eq!(runs(&w), five, "an old approval doesn’t count for new code");
     assert_eq!(approve(&w, &w.alice, 5).0, 200);
     let last = [
         "1 running bob",

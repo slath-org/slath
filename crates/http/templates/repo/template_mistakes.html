@@ -4,7 +4,7 @@
 <p>Only people who can push see this. Something is wrong with the templates:</p>
 <ul>
   {%- for mistake in mistakes %}
-  <li><a href="{{ mistake.href }}"><code><bdi>{{ mistake.at }}</bdi></code></a>: {% for (is_quoted, part) in mistake.message %}{% if *is_quoted %}<code>{{ part }}</code>{% else %}{{ part }}{% endif %}{% endfor %}{% if mistake.is_fatal %} The file isn't used.{% endif %}</li>
+  <li><a href="{{ mistake.href }}"><code><bdi>{{ mistake.at }}</bdi></code></a>: {% for (is_quoted, part) in mistake.message %}{% if *is_quoted %}<code>{{ part }}</code>{% else %}{{ part }}{% endif %}{% endfor %}{% if mistake.is_fatal %} The file isn’t used.{% endif %}</li>
   {%- endfor %}
 </ul>
 {%- endcall %}

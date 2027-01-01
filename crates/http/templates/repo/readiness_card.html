@@ -71,7 +71,7 @@
       {%- call d::menu(ctx, "Other choices") %}
         <form method="post" action="{{ mr_url }}/accept">
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-          <button type="submit" name="trust" value="1" class="button button-quiet menu-item">Accept, and the author's next ones</button>
+          <button type="submit" name="trust" value="1" class="button button-quiet menu-item">Accept, and the author’s next ones</button>
         </form>
         <form method="post" action="{{ mr_url }}/state">
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">

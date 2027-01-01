@@ -31,7 +31,7 @@ test("conf_agent_20_the_details_column_keeps_observed_and_claimed_apart", async 
   await expect(page.getByText("The disclosure is saved.")).toBeVisible();
   const after = page.getByRole("region", { name: "AI involvement", exact: true });
   await expect(after).toContainText("Code generated, tests assisted · Fixture tool");
-  await expect(after).toContainText("Author's claim");
+  await expect(after).toContainText("Author’s claim");
   await expect(after.getByRole("link", { name: "Change the disclosure" })).toBeVisible();
   await expectAccessible(page);
 });

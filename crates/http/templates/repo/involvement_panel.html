@@ -25,7 +25,7 @@
     </dd>
     {%- endif %}
     {%- if let Some((text, author)) = ip.disclosure %}
-    <dt>Disclosed {% call m::evidence("Author's claim") %}{% endcall %}</dt>
+    <dt>Disclosed {% call m::evidence("Author’s claim") %}{% endcall %}</dt>
     <dd><bdi>{{ text }}</bdi>{% if let Some(a) = author %} <span class="text-secondary">· by {% call p::account(ctx, a) %}{% endcall %}</span>{% endif %}</dd>
     {%- endif %}
     {%- if !ip.trailers.is_empty() %}

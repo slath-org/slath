@@ -445,7 +445,7 @@ fn conf_auth_09_deleting_an_account_lists_and_does_what_depends_on_the_person() 
     slath_tests::http::create_repo(&mut b, "bob", "mine", "private");
     let page = b.get("/-/settings/delete");
     assert_eq!(page.status, 200, "{}", page.body);
-    assert!(page.body.contains("can't be deleted yet"), "{}", page.body);
+    assert!(page.body.contains("can’t be deleted yet"), "{}", page.body);
     assert!(page.body.contains("bob/mine"), "{}", page.body);
     assert!(!page.body.contains("Delete account bob"), "{}", page.body);
     // Repositories can't be handed over, so nothing suggests it.

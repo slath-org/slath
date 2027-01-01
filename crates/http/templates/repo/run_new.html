@@ -75,7 +75,7 @@
   {%- endif %}
   {%- endfor %}
   {%- if !inputs.is_empty() %}
-  <p class="hint">Everyone who can read the run sees these values, so don't enter secrets.</p>
+  <p class="hint">Everyone who can read the run sees these values, so don’t enter secrets.</p>
   {%- endif %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Run<span class="visually-hidden"> workflow</span></button>{% endcall %}
 </form>

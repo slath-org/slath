@@ -24,7 +24,7 @@ test("conf_agent_05_the_context_panel_shows_an_agents_record", async ({ page }) 
   const p = panel(page);
   await expect(p).toContainText("e2e-agent");
   await expect(p).toContainText("Bot");
-  await expect(p).toContainText("Agent's account");
+  await expect(p).toContainText("Agent’s account");
   await expect(p).toContainText("fixture-agent · demo-model · demo-cli");
   await expect(p).toContainText("Write the agent notes.");
   await expect(p).toContainText("Ask alice about the second case");

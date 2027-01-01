@@ -15,7 +15,7 @@
   <h2 id="names-heading">Names</h2>
   <form method="post" action="/-/settings/profile" class="form-layout" novalidate>
     <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-    {%- call f::field("username", "Username", "Usernames can't be changed yet.") %}
+    {%- call f::field("username", "Username", "Usernames can’t be changed yet.") %}
     <input id="username" type="text" value="{{ name }}" readonly{% call f::described("username", "x", "") %}{% endcall %}>
     {%- endcall %}
     {%- call f::field("display_name", "Display name", "Up to 100 characters.", self.error("display_name").unwrap_or_default(), true) %}
@@ -24,7 +24,7 @@
     {%- call f::buttons() %}<button type="submit" class="button button-primary">Save profile</button>{% endcall %}
   </form>
 </section>
-{%- call f::danger("delete-account-heading", "Delete your account", "Your profile, addresses, and sign-in methods go; what you wrote stays, shown as a deleted user's. The next page lists what else it changes before you confirm.") %}
+{%- call f::danger("delete-account-heading", "Delete your account", "Your profile, addresses, and sign-in methods go; what you wrote stays, shown as a deleted user’s. The next page lists what else it changes before you confirm.") %}
 <p><a class="button button-danger" href="/-/settings/delete">Delete account…</a></p>
 {%- endcall %}
 {% endblock %}

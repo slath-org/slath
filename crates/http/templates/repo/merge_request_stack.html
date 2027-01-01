@@ -12,10 +12,10 @@
 {%- endif %}
 {% include "settings/errors.html" %}
 {%- if blocked %}
-{%- call msg::notice("warning") %}<p>Some commits can't be merged yet: their IDs name more than one change, or jj recorded a conflict in them. Choose a change for each commit marked “Unresolved”, or push a fixed stack.</p>{% endcall %}
+{%- call msg::notice("warning") %}<p>Some commits can’t be merged yet: their IDs name more than one change, or jj recorded a conflict in them. Choose a change for each commit marked “Unresolved”, or push a fixed stack.</p>{% endcall %}
 {%- endif %}
 {%- if whole %}
-{%- call msg::notice() %}<p>This revision can only be reviewed as a whole, so its commits aren't tracked as changes.</p>{% endcall %}
+{%- call msg::notice() %}<p>This revision can only be reviewed as a whole, so its commits aren’t tracked as changes.</p>{% endcall %}
 {%- endif %}
 {%- if rows.is_empty() %}
 {%- call msg::empty("No commits to show.") %}{% endcall %}
@@ -42,7 +42,7 @@
       {%- if e.binding == "unresolved" %}{% call m::status_line(ctx, "blocking", "Unresolved") %}{% endcall %}{% endif %}
       {%- if e.conflicted %}{% call m::status_line(ctx, "blocking", "Conflict recorded by jj") %}{% endcall %}{% endif %}
       {%- if e.binding == "unresolved" %}
-      <p class="change-note">{% if e.reason.as_deref() == Some("duplicate-id") %}Another commit of this revision has the same ID.{% else %}This commit's IDs name {{ e.candidates.len() }} different changes.{% endif %}</p>
+      <p class="change-note">{% if e.reason.as_deref() == Some("duplicate-id") %}Another commit of this revision has the same ID.{% else %}This commit’s IDs name {{ e.candidates.len() }} different changes.{% endif %}</p>
       {%- else if e.binding == "new" && !e.candidates.is_empty() %}
       <p class="change-note text-secondary">May continue {% for cand in e.candidates %}<code>{{ cand[..8] }}</code>{% if !loop.last %} or {% endif %}{% endfor %}.</p>
       {%- endif %}

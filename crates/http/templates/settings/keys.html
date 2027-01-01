@@ -45,7 +45,7 @@
   {%- call f::field("key", "Public key", "The contents of your .pub file, for example ~/.ssh/id_ed25519.pub. Ed25519 and ECDSA keys and RSA keys of at least 3072 bits are accepted.", self.error("key").unwrap_or_default()) %}
   <textarea id="key" name="key" rows="4" required spellcheck="false" autocapitalize="none"{% call f::described("key", "x", self.error("key").unwrap_or_default()) %}{% endcall %}>{{ key }}</textarea>
   {%- endcall %}
-  {%- call f::field("title", "Title", "Defaults to the key's comment.", self.error("title").unwrap_or_default(), true) %}
+  {%- call f::field("title", "Title", "Defaults to the key’s comment.", self.error("title").unwrap_or_default(), true) %}
   <input id="title" name="title" type="text" value="{{ title }}" maxlength="100"{% call f::described("title", "x", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Add<span class="visually-hidden"> key</span></button>{% endcall %}

@@ -29,7 +29,7 @@
 {%- else %}
 <h2>{{ diff.files.len() }} changed file{% if diff.files.len() != 1 %}s{% endif %}</h2>
 {%- if diff.left_out > 0 %}
-<p>{{ diff.left_out }} more file{% if diff.left_out != 1 %}s{% endif %} changed but {% if diff.left_out == 1 %}isn't{% else %}aren't{% endif %} listed: the list stops at {{ diff.max_files }} files (<code>diff_max_files</code>).</p>
+<p>{{ diff.left_out }} more file{% if diff.left_out != 1 %}s{% endif %} changed but {% if diff.left_out == 1 %}isn’t{% else %}aren’t{% endif %} listed: the list stops at {{ diff.max_files }} files (<code>diff_max_files</code>).</p>
 {%- endif %}
 {%- if diff.files.len() > 1 %}
 <div class="diff-list">

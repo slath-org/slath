@@ -25,7 +25,7 @@
 {%- endcall %}
 </div>
 {%- if rows.is_empty() %}
-{%- let empty_text %}{% if all %}No notifications yet. You get them about issues and merge requests you take part in, are mentioned in, or watch.{% else %}You're all caught up.{% endif %}{% endlet %}
+{%- let empty_text %}{% if all %}No notifications yet. You get them about issues and merge requests you take part in, are mentioned in, or watch.{% else %}You’re all caught up.{% endif %}{% endlet %}
 {%- call msg::empty(empty_text) %}{% endcall %}
 {%- else %}
 <ul class="item-list notification-list">

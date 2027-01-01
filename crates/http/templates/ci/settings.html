@@ -23,7 +23,7 @@
   {%- call f::option("radio", "bots-isolated", "bots", "isolated", "Start by itself, without secrets", r.trust_bot_runs == "isolated", "Only on runners for one job that accept code from outside. Runs that read a secret still wait for approval.") %}{% endcall %}
   {%- call f::option("radio", "bots-always", "bots", "always", "Start by itself, with secrets", r.trust_bot_runs == "always", "Like what people with write access push.") %}{% endcall %}
   {%- endcall %}
-  {%- call f::option("checkbox", "github", "github", "on", "Also run the workflows in .github/workflows", r.read_github_workflows, "Off by default, so that a repository from GitHub doesn't start to run them unasked.") %}{% endcall %}
+  {%- call f::option("checkbox", "github", "github", "on", "Also run the workflows in .github/workflows", r.read_github_workflows, "Off by default, so that a repository from GitHub doesn’t start to run them unasked.") %}{% endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> rules</span></button>{% endcall %}
 </form>
 </section>

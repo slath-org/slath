@@ -104,7 +104,7 @@ test("conf_agent_18_a_plan_is_written_and_approved_on_the_orders_page", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+$/);
   await expect(page.locator(".page-head-meta .state-label")).toHaveText("Open");
   const plan = page.getByRole("region", { name: "Plan" });
-  await expect(plan).toContainText("The bot can't push until a plan is approved.");
+  await expect(plan).toContainText("The bot can’t push until a plan is approved.");
   await expect(plan).toContainText("No plan yet.");
   await expectAccessible(page);
 
@@ -129,7 +129,7 @@ test("conf_agent_18_a_plan_is_written_and_approved_on_the_orders_page", async ({
   // Approving it lets the bot push; the issue says so.
   await tapOrClick(page, page.getByRole("button", { name: "Approve plan v1" }));
   await expect(v1).toContainText("Approved by");
-  await expect(plan).not.toContainText("The bot can't push");
+  await expect(plan).not.toContainText("The bot can’t push");
   await expect(page.getByRole("button", { name: "Approve plan v1" })).toHaveCount(0);
   await expectAccessible(page);
   await tapOrClick(page, page.getByRole("link", { name: /^issue #\d+:/ }));

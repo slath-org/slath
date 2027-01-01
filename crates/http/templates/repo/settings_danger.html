@@ -10,7 +10,7 @@
 <header class="page-head">
   <div class="page-head-row"><h1>Danger zone</h1></div>
 </header>
-{%- call f::danger("delete-heading", "Delete this repository", "The repository disappears immediately. An administrator can restore it for a few days; after that it's gone for good.") %}
+{%- call f::danger("delete-heading", "Delete this repository", "The repository disappears immediately. An administrator can restore it for a few days; after that it’s gone for good.") %}
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/settings/danger" class="form-layout" novalidate>
   {%- if let Some(e) = error %}
   {%- call msg::error_summary() %}<li><a href="#confirm">{{ e }}</a></li>{% endcall %}

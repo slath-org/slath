@@ -16,7 +16,7 @@
 {%- endif %}
 {%- for r in to_review %}
 {%- call msg::notice() %}
-  <p id="landing-{{ r.number }}">{{ r.how }}{% if let Some((what, url)) = r.changed_by %}, and <a href="{{ url }}">{{ what }}</a> has changed it since{% endif %}. Look at <a href="{{ here }}/files">what it changes</a> and say when you're done.</p>
+  <p id="landing-{{ r.number }}">{{ r.how }}{% if let Some((what, url)) = r.changed_by %}, and <a href="{{ url }}">{{ what }}</a> has changed it since{% endif %}. Look at <a href="{{ here }}/files">what it changes</a> and say when you’re done.</p>
   <div class="cluster">
     <form method="post" action="{{ here }}/landings/{{ r.number }}/review" class="inline-form">
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
@@ -432,7 +432,7 @@
 {%- let (verdict, defer_to, review_body) = review_form %}
 {%- let accountable = can_review && (h.bot_review || h.alone) %}
 {%- let accountable_label %}{% if h.alone %}Review as the only maintainer{% else %}Review as the accountable person{% endif %}{% endlet %}
-{%- let accountable_hint %}{% if h.alone %}You're this repository's only maintainer, so your review of this revision counts in place of approvals. It isn't an approval. For sensitive paths, mark every file viewed first.{% else %}You answer for the bot's work here. Your review isn't an approval: it counts where a review tier asks for the accountable person's review.{% endif %}{% endlet %}
+{%- let accountable_hint %}{% if h.alone %}You’re this repository’s only maintainer, so your review of this revision counts in place of approvals. It isn’t an approval. For sensitive paths, mark every file viewed first.{% else %}You answer for the bot’s work here. Your review isn’t an approval: it counts where a review tier asks for the accountable person’s review.{% endif %}{% endlet %}
 <form method="post" action="{{ here }}/comments" class="form-layout-wide" id="review-form" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- if can_review && pending > 0 %}
@@ -464,8 +464,8 @@
   {%- endif %}
   {%- if can_approve %}
   {%- call d::disclosure(ctx, "More ways to review", verdict.as_str() == "defer" || verdict.as_str() == "accountable_review" || self.error("defer_to").is_some()) %}
-    {%- call f::field("review-defer", "Who decides", "A user or org/team. Your approval won't count; they're asked to review.", self.error("defer_to").unwrap_or_default()) %}
-    <input id="review-defer" name="defer_to" type="text" value="{{ defer_to }}" autocapitalize="none" autocomplete="off" spellcheck="false" data-suggest-users="{{ header.namespace }}/{{ header.name }}" data-suggest-single data-suggest-teams{% call f::described("review-defer", "A user or org/team. Your approval won't count; they're asked to review.", self.error("defer_to").unwrap_or_default()) %}{% endcall %}>
+    {%- call f::field("review-defer", "Who decides", "A user or org/team. Your approval won’t count; they’re asked to review.", self.error("defer_to").unwrap_or_default()) %}
+    <input id="review-defer" name="defer_to" type="text" value="{{ defer_to }}" autocapitalize="none" autocomplete="off" spellcheck="false" data-suggest-users="{{ header.namespace }}/{{ header.name }}" data-suggest-single data-suggest-teams{% call f::described("review-defer", "A user or org/team. Your approval won’t count; they’re asked to review.", self.error("defer_to").unwrap_or_default()) %}{% endcall %}>
     {%- endcall %}
     {%- call f::buttons() %}<button type="submit" name="verdict" value="defer" class="button">Approve, let them decide</button>{% endcall %}
     {%- if accountable %}
@@ -589,7 +589,7 @@
     {%- if acc.actions.answer %}
     <p>Offered to you. If you accept, you answer for it, and your approval no longer counts for it.</p>
     {%- else if let Some(to) = acc.offered_to %}
-    <p>Offered to {% call p::account(ctx, to) %}{% endcall %}, who hasn't accepted yet.</p>
+    <p>Offered to {% call p::account(ctx, to) %}{% endcall %}, who hasn’t accepted yet.</p>
     {%- endif %}
     {%- if acc.actions.answer || acc.actions.withdraw %}
     <div class="cluster">
@@ -608,11 +608,11 @@
   <section class="details-section" aria-labelledby="side-reviewers">
     <h2 id="side-reviewers" class="details-heading">Reviewers</h2>
     {%- if h.mr.attention == "triage" %}
-    <p class="hint">They're asked once this is accepted.</p>
+    <p class="hint">They’re asked once this is accepted.</p>
     {%- else if h.mr.attention == "iterating" %}
-    <p class="hint">They're asked once this is marked as ready.</p>
+    <p class="hint">They’re asked once this is marked as ready.</p>
     {%- else if h.mr.attention == "waiting_for_checks" %}
-    <p class="hint">They're asked once the required checks pass.</p>
+    <p class="hint">They’re asked once the required checks pass.</p>
     {%- endif %}
     {%- if reviewers.is_empty() %}
     {%- if !can_request %}{% call msg::empty("No one is asked to review.") %}{% endcall %}{% endif %}

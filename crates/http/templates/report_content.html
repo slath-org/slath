@@ -7,7 +7,7 @@
 <header class="page-head">
   <div class="page-head-row"><h1>Report {% if noun == "issue" || noun == "account" %}an{% else %}a{% endif %} {{ noun }}</h1></div>
   {%- if !is_sent %}
-  <p class="page-head-intro">Your report goes to the administrators of this server, not to the {{ noun }}'s owner. They see the {{ noun }} as it is now, even if somebody changes or deletes it.</p>
+  <p class="page-head-intro">Your report goes to the administrators of this server, not to the {{ noun }}’s owner. They see the {{ noun }} as it is now, even if somebody changes or deletes it.</p>
   {%- endif %}
 </header>
 {%- if is_sent %}
@@ -23,7 +23,7 @@
 </figure>
 <form method="post" action="{{ action }}" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::question("reason", "What's wrong with it?", "", self.error("reason").unwrap_or_default()) %}
+  {%- call f::question("reason", "What’s wrong with it?", "", self.error("reason").unwrap_or_default()) %}
   {%- for (value, words, is_chosen) in reasons %}
   {%- let option_id = format!("reason-{value}") %}
   {%- call f::option("radio", option_id, "reason", value, words, *is_chosen) %}{% endcall %}

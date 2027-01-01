@@ -12,7 +12,7 @@
 <div class="page">
 <header class="page-head">
   <div class="page-head-row"><h1>Blocked accounts</h1></div>
-  <p class="page-head-intro">{% if org.is_some() %}They can still read the organization's repositories, but not change anything there.{% else %}They can still read your repositories, but not change anything there. You hear nothing from them.{% endif %} Their bots are blocked, too.</p>
+  <p class="page-head-intro">{% if org.is_some() %}They can still read the organization’s repositories, but not change anything there.{% else %}They can still read your repositories, but not change anything there. You hear nothing from them.{% endif %} Their bots are blocked, too.</p>
 </header>
 {% include "settings/saved.html" %}
 {%- if !rows.is_empty() %}

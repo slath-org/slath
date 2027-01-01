@@ -40,14 +40,14 @@
 <p class="text-secondary">{% if g.is_failed_only %}Failed jobs run{% else %}Run{% endif %} again by {% call p::who(ctx, g.by, false) %}{% endcall %}, {% call c::time(g.at) %}{% endcall %}</p>
 {%- endif %}
 {%- if run.can_approve %}
-{%- call msg::notice() %}<p>{% if run.withheld.is_empty() %}Nobody with write access has vouched for this code. Read the changes before you let it use your runners. It gets no secrets.{% else %}A bot pushed this, and it reads {% for name in run.withheld %}{% if !loop.first %}, {% endif %}{% if name == "*" %}secrets whose names it computes{% else %}<code>{{ name }}</code>{% endif %}{% endfor %}. Bots' code doesn't get secrets, also not if you let it run.{% endif %}</p>{% endcall %}
+{%- call msg::notice() %}<p>{% if run.withheld.is_empty() %}Nobody with write access has vouched for this code. Read the changes before you let it use your runners. It gets no secrets.{% else %}A bot pushed this, and it reads {% for name in run.withheld %}{% if !loop.first %}, {% endif %}{% if name == "*" %}secrets whose names it computes{% else %}<code>{{ name }}</code>{% endif %}{% endfor %}. Bots’ code doesn’t get secrets, also not if you let it run.{% endif %}</p>{% endcall %}
 {%- endif %}
 {%- if let Some((t, mr)) = run.needs_trust %}
 {%- call msg::notice_action() %}
 <p>{{ t.jobs }} job{% if t.jobs != 1 %}s{% endif %} can only run on {% if t.jobs != 1 %}machines{% else %}a machine{% endif %} for trusted code.
 {%- match t.way %}
 {%- when WayToTrust::OfOthers %} Someone with write access can run revision {{ t.revision }} as trusted.
-{%- when WayToTrust::Outdated %} This isn't the newest revision anymore.
+{%- when WayToTrust::Outdated %} This isn’t the newest revision anymore.
 {%- when WayToTrust::Review %} Review revision {{ t.revision }} first. Then you can run it as trusted.
 {%- when WayToTrust::Run with { secrets, signs_in } %} Run as trusted, revision {{ t.revision }} gets {% if secrets.is_empty() %}no secrets, since it reads none{% else %}{% for name in secrets %}{% if !loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}{% if name == "*" %}secrets whose names it computes{% else %}the secret <code>{{ name }}</code>{% endif %}{% endfor %}{% endif %}.{% if *signs_in %} It can sign in to other services as this repository.{% endif %}
 {%- endmatch %}</p>
@@ -61,10 +61,10 @@
 {%- endcall %}
 {%- endif %}
 {%- if run.is_isolated %}
-<p class="text-secondary">Bots' code: runs without secrets, on a runner for one job</p>
+<p class="text-secondary">Bots’ code: runs without secrets, on a runner for one job</p>
 {%- endif %}
 {%- if let Some((by, at)) = run.approved %}
-<p class="text-secondary">Approved {% if let Some(w) = by %}by {% call p::who(ctx, w, false) %}{% endcall %}{% else %}by the repository's settings{% endif %}, {% call c::time(at) %}{% endcall %}</p>
+<p class="text-secondary">Approved {% if let Some(w) = by %}by {% call p::who(ctx, w, false) %}{% endcall %}{% else %}by the repository’s settings{% endif %}, {% call c::time(at) %}{% endcall %}</p>
 {%- endif %}
 {%- if let Some((which, n, href)) = run.counterpart %}
 <p class="text-secondary">{{ which }} the change: <a href="{{ href }}">run #{{ n }}</a></p>

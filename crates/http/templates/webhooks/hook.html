@@ -8,7 +8,7 @@
 </header>
 {%- if let Some(secret) = v.new_secret %}
 <div class="stack">
-{%- call msg::saved("Webhook added. Copy its secret to the receiver now: it won't be shown again.") %}{% endcall %}
+{%- call msg::saved("Webhook added. Copy its secret to the receiver now: it won’t be shown again.") %}{% endcall %}
 {%- call f::copy_value(ctx, "new-secret", "Secret", secret, "Copy the secret") %}{% endcall %}
 </div>
 {%- else if let Some(m) = v.message %}

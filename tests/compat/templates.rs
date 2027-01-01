@@ -231,7 +231,7 @@ fn conf_issue_03_a_broken_file_breaks_nothing() {
     let page = bob.get(NEW).body;
     for has in [
         "/blob/main/.slath/issue_templates/bug.md#L2",
-        "<code>name</code> is missing. The file isn't used.",
+        "<code>name</code> is missing. The file isn’t used.",
         "Issue forms aren&#39;t supported.",
         "/blob/main/.slath/issue_templates/config.yml#L2",
     ] {

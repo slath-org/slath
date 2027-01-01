@@ -8,7 +8,7 @@
 {%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests", "Merge requests") %}{% endcall %}{% endcall %}
 <header class="page-head">
   <div class="page-head-row"><h1>Trusted contributors</h1></div>
-  <p class="page-head-intro">They have no role here, but their merge requests don't wait in triage and don't count toward the limit of open ones. CI still treats their code as code from outside.</p>
+  <p class="page-head-intro">They have no role here, but their merge requests don’t wait in triage and don’t count toward the limit of open ones. CI still treats their code as code from outside.</p>
 </header>
 {% include "settings/saved.html" %}
 {%- if !rows.is_empty() %}

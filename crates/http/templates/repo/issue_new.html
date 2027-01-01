@@ -25,7 +25,7 @@
   </slath-editor>
   {%- endcall %}
   {%- if !projects.is_empty() %}
-  {%- call f::field("project", "Project", "Optional. The issue starts with the project's labels.", self.error("project").unwrap_or_default()) %}
+  {%- call f::field("project", "Project", "Optional. The issue starts with the project’s labels.", self.error("project").unwrap_or_default()) %}
   <select id="project" name="project"{% call f::described("project", "x", self.error("project").unwrap_or_default()) %}{% endcall %}>
     <option value="">None</option>
     {%- for pr in projects %}

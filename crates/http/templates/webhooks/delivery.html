@@ -34,7 +34,7 @@
     <div class="item-main stack-inside">
       <p class="item-title">Attempt {{ at.attempt }}</p>
       <p class="item-meta text-secondary">{% call c::time(at.started, true) %}{% endcall %}, {{ at.duration_ms }} ms</p>
-      <p>{% if let Some(st) = at.status %}Answered {{ st }}.{% if *st >= 300 && *st < 400 %} Redirects aren't followed.{% endif %}{% else if let Some(e) = at.error %}No answer: {{ e }}{% else %}No answer.{% endif %}</p>
+      <p>{% if let Some(st) = at.status %}Answered {{ st }}.{% if *st >= 300 && *st < 400 %} Redirects aren’t followed.{% endif %}{% else if let Some(e) = at.error %}No answer: {{ e }}{% else %}No answer.{% endif %}</p>
       {%- if let Some(r) = at.response %}
       <pre class="code-view" tabindex="0" role="region" aria-label="Response to attempt {{ at.attempt }}"><code>{{ r }}</code></pre>
       {%- endif %}

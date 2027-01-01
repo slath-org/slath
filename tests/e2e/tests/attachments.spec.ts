@@ -44,7 +44,7 @@ test("conf_sec_09_upload_warning_removal_and_the_removed_state", async ({ page }
   });
   const status = page.getByRole("status").filter({ hasText: "Attached shot.png" });
   await expect(status).toContainText("looks like a secret");
-  await expect(status).toContainText("Slath can't check what an image shows for secrets.");
+  await expect(status).toContainText("Slath can’t check what an image shows for secrets.");
   await expectAccessible(page);
 
   const title = `Screenshot ${test.info().project.name} ${Date.now()}`;

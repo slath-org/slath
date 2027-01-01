@@ -25,7 +25,7 @@ async function prepare(page: Page, tag: string): Promise<void> {
   await page.getByLabel("Tag", { exact: true }).fill(tag);
   await page.getByLabel(/^Title/).fill(`Trying ${tag}`);
   // So v1.2.0 stays the latest one for the others.
-  await tapOrClick(page, page.getByLabel("It's a prerelease"));
+  await tapOrClick(page, page.getByLabel("It’s a prerelease"));
   await tapOrClick(page, page.getByRole("button", { name: "Create draft" }));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Trying ${tag}`);
 }

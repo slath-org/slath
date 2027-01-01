@@ -5,12 +5,12 @@
 <div class="page page-form">
 <header class="page-head">
   <div class="page-head-row"><h1>Import a repository</h1></div>
-  <p class="page-head-intro">Copies all branches and tags of a Git repository on another server into a new repository here. Issues, merge requests, wikis, and releases aren't imported.</p>
+  <p class="page-head-intro">Copies all branches and tags of a Git repository on another server into a new repository here. Issues, merge requests, wikis, and releases aren’t imported.</p>
 </header>
 <form method="post" action="/-/import" class="form-layout" novalidate>
 {% include "settings/errors.html" %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- let url_hint %}{% if allow_http %}An https:// or http:// URL{% else %}An https:// URL{% endif %} that Git can clone. Redirects aren't followed, so use the final address.{% endlet %}
+  {%- let url_hint %}{% if allow_http %}An https:// or http:// URL{% else %}An https:// URL{% endif %} that Git can clone. Redirects aren’t followed, so use the final address.{% endlet %}
   {%- call f::field("url", "URL of the repository", url_hint, self.error("url").unwrap_or_default()) %}
   <input id="url" name="url" type="url" value="{{ url }}" maxlength="2048" required autocapitalize="none" spellcheck="false" placeholder="https://example.org/team/project.git"{% call f::described("url", "x", self.error("url").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}

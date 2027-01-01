@@ -166,7 +166,7 @@ fn conf_release_01_the_page_says_when_a_tag_has_moved() {
     let version = after(&bob.get(V1).body, "name=\"version\" value=\"").to_owned();
     r.git.ok(&r.dir, &["push", "-q", "origin", ":refs/tags/v1"]);
     let page = bob.get(V1).body;
-    assert!(page.contains("The tag is gone, so this draft can't be published."));
+    assert!(page.contains("The tag is gone, so this draft can’t be published."));
     assert!(!page.contains(&publish));
     let was = submit(&mut bob, V1, &publish, &[("version", &version)]);
     assert_eq!(was.status, 422, "{}", was.body);

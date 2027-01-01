@@ -10,7 +10,7 @@ test("conf_a11y_01_secret_allowance_page_accessible", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Push protection");
   await expectAccessible(page);
   await page.getByLabel("Allow for").selectOption("1");
-  await page.getByLabel(/Why it isn't a secret/).fill("Test fixture");
+  await page.getByLabel(/Why it isn’t a secret/).fill("Test fixture");
   await tapOrClick(page, page.getByRole("button", { name: "Allow this finding" }));
   await expect(page.getByRole("status").filter({ hasText: "Allowed." })).toBeVisible();
   await expect(page.getByRole("table", { name: "Allowances in force" })).toContainText(fingerprint);

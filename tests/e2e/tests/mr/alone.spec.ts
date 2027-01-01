@@ -29,7 +29,7 @@ test("conf_review_32_review_alone_and_merge_under_the_policy", async ({ page }, 
   await signIn(page, USERS.alice);
   // The form says that nobody else could approve.
   await page.goto("/alice/demo/settings/protections");
-  await expect(page.getByText(/^Only alice has write access, so nobody else can approve alice's merge requests\. With approvals needed/)).toBeVisible();
+  await expect(page.getByText(/^Only alice has write access, so nobody else can approve alice’s merge requests\. With approvals needed/)).toBeVisible();
   await saveRule(page, target, false);
   await expect(page.getByText(`${target}: only alice has write access`)).toBeVisible();
   await expectAccessible(page);

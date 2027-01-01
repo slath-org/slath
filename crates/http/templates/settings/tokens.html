@@ -8,7 +8,7 @@
 {% include "settings/saved.html" %}
 {%- if let Some(token) = created %}
 <div class="stack">
-{%- call msg::saved("Token created. Copy it now: it won't be shown again.") %}{% endcall %}
+{%- call msg::saved("Token created. Copy it now: it won’t be shown again.") %}{% endcall %}
 {%- call f::copy_value(ctx, "new-token", "New token", token, "Copy the token") %}{% endcall %}
 </div>
 {%- endif %}
@@ -53,7 +53,7 @@
 <form method="post" action="/-/settings/tokens" class="form-layout" novalidate>
 {% include "settings/errors.html" %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::field("name", "Name", "What it's for, for example \"laptop\" or \"CI deploy\".", self.error("name").unwrap_or_default()) %}
+  {%- call f::field("name", "Name", "What it’s for, for example “laptop” or “CI deploy”.", self.error("name").unwrap_or_default()) %}
   <input id="name" name="name" type="text" value="{{ name }}" maxlength="100" required{% call f::described("name", "x", self.error("name").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::field("expires", "Expires") %}

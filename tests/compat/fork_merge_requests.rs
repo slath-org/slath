@@ -445,7 +445,7 @@ fn conf_review_06_fork_content_meets_the_targets_push_protection() {
     let fp = f["fingerprint"].as_str().unwrap().to_owned();
     let mut bob_web = s.login("bob", PASSWORD);
     let page = bob_web.get(&format!("/alice/demo/merge-requests/{n}"));
-    assert!(page.body.contains("wasn't taken over"), "{}", page.body);
+    assert!(page.body.contains("wasn’t taken over"), "{}", page.body);
     assert!(!page.body.contains(&fp), "{}", page.body);
     let mut alice_web = s.login("alice", PASSWORD);
     let page = alice_web.get(&format!("/alice/demo/merge-requests/{n}"));

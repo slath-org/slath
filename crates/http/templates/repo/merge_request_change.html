@@ -107,7 +107,7 @@
 {%- if kind == "exact" %}
 {%- call msg::notice() %}<p><strong>Exact:</strong> versions {{ f.number }} and {{ shown.number }} have the same parent, so this is exactly what changed.</p>{% endcall %}
 {%- else if kind == "patches" %}
-{%- call msg::notice() %}<p><strong>Diff of patches:</strong> versions {{ f.number }} and {{ shown.number }} have different parents, so their patches are compared one by one (a range diff).{% if moved %} The patches read the same, but version {{ shown.number }} isn't only a rebase: it puts lines in another place, which the tree diff shows.{% endif %}{% if let Some(o) = other_href %} <a href="{{ o }}">Show the tree diff, including the rebase</a>{% endif %}</p>{% endcall %}
+{%- call msg::notice() %}<p><strong>Diff of patches:</strong> versions {{ f.number }} and {{ shown.number }} have different parents, so their patches are compared one by one (a range diff).{% if moved %} The patches read the same, but version {{ shown.number }} isn’t only a rebase: it puts lines in another place, which the tree diff shows.{% endif %}{% if let Some(o) = other_href %} <a href="{{ o }}">Show the tree diff, including the rebase</a>{% endif %}</p>{% endcall %}
 {%- else if kind == "tree" %}
 {%- call msg::notice() %}<p><strong>Tree diff, including the rebase:</strong> versions {{ f.number }} and {{ shown.number }} have different parents, so this includes what the rebase brought in.{% if let Some(o) = other_href %} <a href="{{ o }}">Show the diff of patches</a>{% endif %}</p>{% endcall %}
 {%- endif %}
@@ -118,7 +118,7 @@
   {%- when Ok(lines) %}
   <pre class="commit-body description-diff">{% for l in lines %}{% if l.kind == "removed" %}<span class="diff-del"><span class="description-marker" aria-hidden="true">−</span><span class="visually-hidden">Removed: </span>{{ l.text }}</span>{% else if l.kind == "added" %}<span class="diff-add"><span class="description-marker" aria-hidden="true">+</span><span class="visually-hidden">Added: </span>{{ l.text }}</span>{% else %}<span><span class="description-marker" aria-hidden="true"></span>{{ l.text }}</span>{% endif %}{% endfor %}</pre>
   {%- when Err(_) %}
-  <p class="text-secondary">The descriptions are too long to compare here; each version's commit has its own.</p>
+  <p class="text-secondary">The descriptions are too long to compare here; each version’s commit has its own.</p>
   {%- endmatch %}
 </section>
 {%- endif %}
@@ -146,13 +146,13 @@
 </section>
 {%- endif %}
 {%- else %}
-<p class="text-secondary">Version {{ shown.number }}, in revision {{ shown.revision }}: the commit's own changes.</p>
+<p class="text-secondary">Version {{ shown.number }}, in revision {{ shown.revision }}: the commit’s own changes.</p>
 {% include "repo/brief_section.html" %}
 {%- endif %}
 {%- if let Some(cf) = conflict %}
 <section class="frame" id="conflict" aria-labelledby="conflict-title">
   <h3 id="conflict-title" class="frame-title">Conflict recorded by jj</h3>
-  <p>Version {{ shown.number }}'s commit holds a conflict that jj hasn't resolved{% if cf.current %}, so this merge request can't merge until a push resolves it{% endif %}. Its diff shows the commit's tree as Git stores it: the <code>.jjconflict-base-*</code> and <code>.jjconflict-side-*</code> folders hold the conflict's base and sides, <code>JJ-CONFLICT-README</code> explains them, and the conflicted files show only one side.</p>
+  <p>Version {{ shown.number }}’s commit holds a conflict that jj hasn’t resolved{% if cf.current %}, so this merge request can’t merge until a push resolves it{% endif %}. Its diff shows the commit’s tree as Git stores it: the <code>.jjconflict-base-*</code> and <code>.jjconflict-side-*</code> folders hold the conflict’s base and sides, <code>JJ-CONFLICT-README</code> explains them, and the conflicted files show only one side.</p>
   {%- if let Some((short, href)) = cf.below %}
   <p>Change <a href="{{ href }}"><code>{{ short }}</code></a> below has a conflict too, and jj carries a conflict over to the changes above it: resolving that one first may resolve this one.</p>
   {%- endif %}
@@ -191,7 +191,7 @@
   <section class="details-section" aria-labelledby="change-checks">
     <h2 id="change-checks" class="details-heading">Checks</h2>
     {%- if !shown_current %}
-    <p class="hint">{% if change.state == "removed" %}On version {{ shown.number }}. This change isn't in the current revision, so they don't count.{% else %}On version {{ shown.number }}, not the current version {{ change.versions.len() }}, so they don't count.{% endif %}</p>
+    <p class="hint">{% if change.state == "removed" %}On version {{ shown.number }}. This change isn’t in the current revision, so they don’t count.{% else %}On version {{ shown.number }}, not the current version {{ change.versions.len() }}, so they don’t count.{% endif %}</p>
     {%- endif %}
     {%- if statuses.is_empty() %}
     {%- call msg::empty("No checks reported for version " ~ shown.number ~ ".") %}{% endcall %}

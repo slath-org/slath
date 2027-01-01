@@ -10,7 +10,7 @@
   <h2 id="scan-heading">1. Add Slath to your app</h2>
   <p>Scan this QR code with the app.</p>
   <img class="qr-code" src="{{ setup.qr }}" width="200" height="200" alt="QR code with the setup key shown below">
-  {%- call f::copy_value(ctx, "setup-key", "Can't scan it? Enter this setup key instead (time-based, 6 digits)", setup.secret, "Copy the setup key") %}{% endcall %}
+  {%- call f::copy_value(ctx, "setup-key", "Can’t scan it? Enter this setup key instead (time-based, 6 digits)", setup.secret, "Copy the setup key") %}{% endcall %}
 </section>
 <section class="section" aria-labelledby="confirm-heading">
   <h2 id="confirm-heading">2. Enter a code</h2>

@@ -24,9 +24,9 @@ test("conf_a11y_04_create_a_repository_and_open_its_settings", async ({ page }) 
   await tapOrClick(page, page.getByRole("navigation", { name: "Repository settings" }).getByRole("link", { name: "Branch protection" }));
   await tapOrClick(page, page.getByText(/^Built-in paths/));
   await expect(page.getByText("**/AGENTS.md", { exact: true })).toBeVisible();
-  await page.getByLabel("This repository's own paths").fill("deploy/**");
+  await page.getByLabel("This repository’s own paths").fill("deploy/**");
   await tapOrClick(page, page.getByRole("button", { name: "Save sensitive paths" }));
   await expectConfirmed(page);
-  await expect(page.getByLabel("This repository's own paths")).toHaveValue("deploy/**");
+  await expect(page.getByLabel("This repository’s own paths")).toHaveValue("deploy/**");
   await expectAccessible(page);
 });

@@ -173,7 +173,7 @@ impl World {
         assert_eq!(page.status, 200);
         assert!(
             page.body
-                .contains("New commits in the source aren't taken over"),
+                .contains("New commits in the source aren’t taken over"),
             "{}",
             page.body
         );

@@ -22,7 +22,7 @@
   {%- endcall %}
   {%- endif %}
   {%- let body_label %}{% if title.is_some() %}Description{% else %}Comment{% endif %}{% endlet %}
-  {%- let body_hint %}{% if is_new %}What's wrong, how to see it, and what it allows. You can add files afterwards.{% endif %}{% endlet %}
+  {%- let body_hint %}{% if is_new %}What’s wrong, how to see it, and what it allows. You can add files afterwards.{% endif %}{% endlet %}
   {%- let body_error = self.error("body").unwrap_or_default() %}
   {%- call f::field("body", body_label, body_hint, body_error, title.is_some()) %}
   <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}"{% if !upload.is_empty() %} data-upload="{{ upload }}"{% endif %} data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}">

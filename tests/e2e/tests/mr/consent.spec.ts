@@ -8,7 +8,7 @@
 import { expect, expectAccessible, listRow, OUTSIDER, signIn, tapOrClick, test, USERS } from "../../fixtures";
 
 const TITLE = "Consent fixture";
-const NOTICE = "New commits in the source aren't taken over";
+const NOTICE = "New commits in the source aren’t taken over";
 
 test("conf_review_37_who_can_push_to_the_source_can_agree_again", async ({ page }) => {
   await signIn(page, USERS.alice);

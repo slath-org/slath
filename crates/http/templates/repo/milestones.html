@@ -67,7 +67,7 @@
 </form>
 </section>
 {%- if let Some(id) = editing %}
-{%- call f::danger("delete-milestone-heading", "Delete milestone", "Issues and merge requests leave the milestone. This can't be undone.") %}
+{%- call f::danger("delete-milestone-heading", "Delete milestone", "Issues and merge requests leave the milestone. This can’t be undone.") %}
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/milestones/{{ id }}/delete">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- call f::buttons() %}<button type="submit" class="button button-danger">Delete milestone <bdi>{{ self.title }}</bdi></button>{% endcall %}

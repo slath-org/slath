@@ -10,7 +10,7 @@
 {% include "repo/ref_line.html" %}
 {% include "repo/crumbs.html" %}
 <form method="get" action="{{ action }}" class="form-layout" role="search">
-  {%- call f::field("q", "Part of a line", "Case matters once there's an upper-case letter.", error) %}
+  {%- call f::field("q", "Part of a line", "Case matters once there’s an upper-case letter.", error) %}
   <div class="input-with-button">
     <input id="q" name="q" type="search" value="{{ form.q }}" maxlength="{{ QUESTION_CHARS }}" autocapitalize="none" spellcheck="false" autocomplete="off"{% if form.q.is_empty() %} autofocus{% endif %}{% call f::described("q", "x", error) %}{% endcall %}>
     <button type="submit" class="button button-primary">{% call m::icon(ctx, "search") %}{% endcall %}Search</button>

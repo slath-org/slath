@@ -143,7 +143,7 @@ fn conf_agent_11_bots_cannot_push_changes_to_sensitive_paths() {
             "-q",
             "--no-edit",
             "-m",
-            "Merge person's work",
+            "Merge person’s work",
             "agent/8",
         ],
     );

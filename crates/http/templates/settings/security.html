@@ -32,7 +32,7 @@
 {%- if passkeys_available %}
 <section class="section" aria-labelledby="passkeys-heading">
 <h2 id="passkeys-heading">Passkeys</h2>
-<p>A passkey signs you in with your device's screen lock or a security key, without a password or code.</p>
+<p>A passkey signs you in with your device’s screen lock or a security key, without a password or code.</p>
 {%- if !passkeys.is_empty() %}
 <div class="table-wrap" tabindex="0" role="region" aria-labelledby="passkeys-caption">
 <table class="table table-records">
@@ -65,7 +65,7 @@
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <input type="hidden" name="ceremony" value="">
   <input type="hidden" name="credential" value="">
-  {%- call f::field("passkey-name", "Name for the new passkey", "For example \"Laptop\" or \"Security key\".") %}
+  {%- call f::field("passkey-name", "Name for the new passkey", "For example “Laptop” or “Security key”.") %}
   <input id="passkey-name" name="name" type="text" maxlength="100" required autocomplete="off"{% call f::described("passkey-name", "x", "") %}{% endcall %}>
   {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Add<span class="visually-hidden"> a passkey</span></button>{% endcall %}

@@ -12,10 +12,10 @@
   {%- if let Some(t) = invite %}
   <input type="hidden" name="invite" value="{{ t }}">
   {%- endif %}
-  {%- call f::field("username", "Username", "Letters, digits, dots, dashes, and underscores. It's part of your repositories' addresses.", self.error("username").unwrap_or_default()) %}
+  {%- call f::field("username", "Username", "Letters, digits, dots, dashes, and underscores. It’s part of your repositories’ addresses.", self.error("username").unwrap_or_default()) %}
   <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="39" required{% call f::described("username", "x", self.error("username").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- let email_hint %}{% if bound %}The invitation was sent to this address.{% else %}For password resets and notifications. Never shown to others.{% if confirm %} You'll get a link to confirm it.{% endif %}{% endif %}{% endlet %}
+  {%- let email_hint %}{% if bound %}The invitation was sent to this address.{% else %}For password resets and notifications. Never shown to others.{% if confirm %} You’ll get a link to confirm it.{% endif %}{% endif %}{% endlet %}
   {%- call f::field("email", "Email address", email_hint, self.error("email").unwrap_or_default()) %}
   <input id="email" name="email" type="email" value="{{ email }}" autocomplete="email" required{% if bound %} readonly{% endif %}{% call f::described("email", "x", self.error("email").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}

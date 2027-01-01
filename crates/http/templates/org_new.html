@@ -10,7 +10,7 @@
 <form method="post" action="/-/orgs" class="form-layout" novalidate>
 {% include "settings/errors.html" %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::field("name", "Name", "Letters, digits, \".\", \"_\" and \"-\"; up to 39 characters. Users and organizations share names.", self.error("name").unwrap_or_default()) %}
+  {%- call f::field("name", "Name", "Letters, digits, “.”, “_” and “-”; up to 39 characters. Users and organizations share names.", self.error("name").unwrap_or_default()) %}
   <input id="name" name="name" type="text" value="{{ name }}" maxlength="39" required autocapitalize="none" spellcheck="false"{% call f::described("name", "x", self.error("name").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::field("display_name", "Display name", "", self.error("display_name").unwrap_or_default(), true) %}

@@ -1,6 +1,6 @@
 {#- The question "Who can see this repository", up to `max_visibility`
     (0 private, 1 internal, 2 public). -#}
-{%- let vis_hint -%}{% if max_visibility < 2 %}A fork can't be more visible than the repository it was forked from was.{% endif %}{%- endlet -%}
+{%- let vis_hint -%}{% if max_visibility < 2 %}A fork can’t be more visible than the repository it was forked from was.{% endif %}{%- endlet -%}
 {%- call f::question("visibility", "Who can see this repository", vis_hint) %}
 {%- call f::option("radio", "vis-private", "visibility", "private", "Private", visibility == "private", "Only people you give access.") %}{% endcall %}
 {%- if max_visibility >= 1 %}

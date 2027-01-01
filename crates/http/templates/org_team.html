@@ -55,7 +55,7 @@
 <section class="section" aria-labelledby="repos-heading">
 <h2 id="repos-heading">Repositories</h2>
 {%- if repos.is_empty() %}
-{%- call msg::empty("No repositories. Give the team access in a repository's access settings.") %}{% endcall %}
+{%- call msg::empty("No repositories. Give the team access in a repository’s access settings.") %}{% endcall %}
 {%- else %}
 <ul class="item-list">
 {%- for (repo, role) in repos %}

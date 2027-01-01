@@ -301,7 +301,7 @@ export async function mount(host: HTMLElement): Promise<void> {
       if (!r.ok) throw new Error(String(r.status));
       preview.innerHTML = trustedHTML(await r.text());
     } catch {
-      preview.textContent = "The preview couldn't be loaded. Check your connection and try again.";
+      preview.textContent = "The preview couldn’t be loaded. Check your connection and try again.";
     }
   };
   writeTab.addEventListener("click", () => void select("write"));
@@ -348,10 +348,10 @@ export async function mount(host: HTMLElement): Promise<void> {
   const attachedMessage = (name: string, type: string, warnings: { description: string; place: string }[]) => {
     if (warnings.length > 0) {
       const found = warnings.map((w) => `${w.description} in ${w.place}`).join(", ");
-      return `Attached ${name}. Its metadata held what looks like a secret (${found}) and was removed. Slath can't check what an image shows for secrets.`;
+      return `Attached ${name}. Its metadata held what looks like a secret (${found}) and was removed. Slath can’t check what an image shows for secrets.`;
     }
     if (type.startsWith("image/")) {
-      return `Attached ${name} without its metadata. Slath can't check what an image shows for secrets.`;
+      return `Attached ${name} without its metadata. Slath can’t check what an image shows for secrets.`;
     }
     return `Attached ${name}`;
   };
@@ -390,7 +390,7 @@ export async function mount(host: HTMLElement): Promise<void> {
         } catch {
           why = "";
         }
-        status.textContent = `${file.name} couldn't be attached. ${why}`.trim();
+        status.textContent = `${file.name} couldn’t be attached. ${why}`.trim();
       }
     });
     xhr.open("POST", uploadUrl);
@@ -472,7 +472,7 @@ export async function mount(host: HTMLElement): Promise<void> {
   if (start !== original) {
     dirty = true;
     textarea.value = start;
-    const p = el("p", "editor-draft hint", "Restored text you didn't send yet. ");
+    const p = el("p", "editor-draft hint", "Restored text you didn’t send yet. ");
     const discard = el("button", "button button-quiet", "Discard it");
     discard.type = "button";
     discard.addEventListener("click", async () => {

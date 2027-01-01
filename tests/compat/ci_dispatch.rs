@@ -222,7 +222,7 @@ fn conf_ci_01_the_form_has_the_inputs_of_the_workflow() {
         "<option value=\".slath/workflows/release.yml\" selected>Release</option>",
         "What to call it",
         "<option value=\"beta\">beta</option>",
-        "don't enter secrets",
+        "don’t enter secrets",
     ] {
         assert!(page.contains(part), "{part}: {page}");
     }

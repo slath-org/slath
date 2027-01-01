@@ -15,8 +15,8 @@
     <input type="hidden" name="{{ mid }}-id" value="{{ id }}">
     {%- let aid = format!("{}-alt", mid) %}
     {%- let aerror = self.error(aid).unwrap_or_default() %}
-    {%- call f::field(aid, alabel, "For people who can't see it.", aerror) %}
-    <textarea id="{{ aid }}" name="{{ aid }}" rows="2" autocomplete="off"{% if focus.as_deref() == Some(aid.as_str()) %} autofocus{% endif %}{% call f::described(aid, "For people who can't see it.", aerror) %}{% endcall %}>{{ alt }}</textarea>
+    {%- call f::field(aid, alabel, "For people who can’t see it.", aerror) %}
+    <textarea id="{{ aid }}" name="{{ aid }}" rows="2" autocomplete="off"{% if focus.as_deref() == Some(aid.as_str()) %} autofocus{% endif %}{% call f::described(aid, "For people who can’t see it.", aerror) %}{% endcall %}>{{ alt }}</textarea>
     {%- endcall %}
     {%- if effect %}
     {%- let rid = format!("{}-role", mid) %}
@@ -34,7 +34,7 @@
 {%- endfor %}
 {%- let fid = format!("{}-files", it.id) %}
 {%- let ferror = self.error(fid).unwrap_or_default() %}
-{%- call f::field(fid, "Add images", "Still PNG, JPEG, WebP, or GIF screenshots; you describe each one next. Slath removes their metadata but can't check what they show.", ferror, true) %}
+{%- call f::field(fid, "Add images", "Still PNG, JPEG, WebP, or GIF screenshots; you describe each one next. Slath removes their metadata but can’t check what they show.", ferror, true) %}
 <input id="{{ fid }}" name="{{ fid }}" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif"{% call f::described(fid, "x", ferror) %}{% endcall %}>
 {%- endcall %}
 {%- endmacro -%}
@@ -44,8 +44,8 @@
 <div class="page page-form-wide">
 <header class="page-head">
   <div class="page-head-row"><h1>{{ heading }}</h1></div>
-  <p class="page-head-intro">{{ intro }} Reviewers read it next to the code as your claim; it's plain text. Saving again keeps the earlier text as an edit. An item you empty is left out.</p>
-  <p class="page-head-intro">An item can point at the code it's about, one place per line under <strong>Points at</strong>: a file (<code>src/a.rs</code>), lines (<code>src/a.rs:10-20</code>), or removed lines (<code>src/a.rs:old 10-20</code>). Each place must be in this {{ what }}'s diff.</p>
+  <p class="page-head-intro">{{ intro }} Reviewers read it next to the code as your claim; it’s plain text. Saving again keeps the earlier text as an edit. An item you empty is left out.</p>
+  <p class="page-head-intro">An item can point at the code it’s about, one place per line under <strong>Points at</strong>: a file (<code>src/a.rs</code>), lines (<code>src/a.rs:10-20</code>), or removed lines (<code>src/a.rs:old 10-20</code>). Each place must be in this {{ what }}’s diff.</p>
 </header>
 {%- if !places.is_empty() %}
 {%- call d::disclosure(ctx, "Places in this diff") %}

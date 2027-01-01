@@ -7,7 +7,7 @@
 </header>
 {% include "settings/saved.html" %}
 {%- if !email_enabled %}
-{%- call msg::notice() %}<p>Email is off on this instance, so addresses can't be confirmed by a link. An administrator can confirm them for you.</p>{% endcall %}
+{%- call msg::notice() %}<p>Email is off on this instance, so addresses can’t be confirmed by a link. An administrator can confirm them for you.</p>{% endcall %}
 {%- endif %}
 {%- if self.error("addresses").is_some() %}
 {%- call msg::error_summary() %}<li><a href="#addresses-heading">{{ self.error("addresses").unwrap_or_default() }}</a></li>{% endcall %}

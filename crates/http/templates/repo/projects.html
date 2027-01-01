@@ -9,7 +9,7 @@
 </header>
 {%- if !errors.is_empty() %}
 {%- call msg::notice("warning") %}
-<p>These entries don't apply:</p>
+<p>These entries don’t apply:</p>
 <ul>
   {%- for e in errors %}
   <li>{% if let Some(p) = e.project %}<code>{{ p }}</code>: {% endif %}{{ e.message }}</li>

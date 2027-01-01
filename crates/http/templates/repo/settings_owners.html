@@ -9,7 +9,7 @@
 </div>
 <header class="page-head">
   <div class="page-head-row"><h1>Owners</h1></div>
-  <p class="page-head-intro"><code>OWNERS.toml</code> files on <code>{{ default_branch }}</code> say who owns which files. They route review requests, and <a href="/{{ header.namespace }}/{{ header.name }}/settings/protections">branch protection</a> can require the owners' approval. Changing them takes a merge request a maintainer approves.</p>
+  <p class="page-head-intro"><code>OWNERS.toml</code> files on <code>{{ default_branch }}</code> say who owns which files. They route review requests, and <a href="/{{ header.namespace }}/{{ header.name }}/settings/protections">branch protection</a> can require the owners’ approval. Changing them takes a merge request a maintainer approves.</p>
 </header>
 {% include "settings/saved.html" %}
 {% include "settings/errors.html" %}
@@ -61,7 +61,7 @@
 </section>
 {%- if !stale.is_empty() %}
 <section class="section" aria-labelledby="stale-heading">
-<h2 id="stale-heading">Owners who can't approve</h2>
+<h2 id="stale-heading">Owners who can’t approve</h2>
 <ul class="plain-list">
 {%- for s in stale %}
   <li>{{ s.why }} <span class="text-secondary">In {{ s.files.join(", ") }}</span></li>
@@ -84,7 +84,7 @@
 {%- if can_propose %}
 <section class="section" aria-labelledby="codeowners-heading">
 <h2 id="codeowners-heading">From CODEOWNERS</h2>
-<p>Slath doesn't read <code>{{ c }}</code>. It can convert it into a root <code>OWNERS.toml</code> and open a merge request with it and a report of what doesn't convert exactly.</p>
+<p>Slath doesn’t read <code>{{ c }}</code>. It can convert it into a root <code>OWNERS.toml</code> and open a merge request with it and a report of what doesn’t convert exactly.</p>
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/settings/owners/from-codeowners">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- call f::buttons() %}<button type="submit" class="button">Propose owner files<span class="visually-hidden"> from CODEOWNERS</span></button>{% endcall %}

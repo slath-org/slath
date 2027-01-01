@@ -39,7 +39,7 @@
 <section class="section" aria-labelledby="variables-heading">
 <h2 id="variables-heading">Variables</h2>
 <div class="stack-groups">
-<p class="text-secondary">For values that aren't secret. Jobs read them as <code>{% raw %}${{ vars.NAME }}{% endraw %}</code>, and can print them.</p>
+<p class="text-secondary">For values that aren’t secret. Jobs read them as <code>{% raw %}${{ vars.NAME }}{% endraw %}</code>, and can print them.</p>
 {%- if !values.variables.is_empty() %}
 <ul class="item-list">
 {%- for x in values.variables %}

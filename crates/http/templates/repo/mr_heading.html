@@ -40,7 +40,7 @@
             {%- call f::buttons() %}<button type="submit" class="button">Check out mr/{{ h.mr.number }}</button>{% endcall %}
           </form>
           {%- else %}
-          <p class="menu-hint text-secondary">Run in your clone to get this merge request's latest revision.</p>
+          <p class="menu-hint text-secondary">Run in your clone to get this merge request’s latest revision.</p>
           <div class="choice">
             <fieldset class="choice-options">
               <legend>Commands for</legend>
@@ -91,11 +91,11 @@
 </header>
 {%- if let Some(held) = h.held %}
 {%- call msg::notice("warning") %}
-  <h2>{% call m::icon(ctx, "shield") %}{% endcall %} The latest push to the source wasn't taken over</h2>
+  <h2>{% call m::icon(ctx, "shield") %}{% endcall %} The latest push to the source wasn’t taken over</h2>
   {%- if let Some(why) = held.incomplete %}
-  <p>Push protection couldn't check commit <code>{{ held.head }}</code>: {{ why }}. This merge request shows the previous revision.</p>
+  <p>Push protection couldn’t check commit <code>{{ held.head }}</code>: {{ why }}. This merge request shows the previous revision.</p>
   {%- else %}
-  <p>Push protection found possible secrets in commit <code>{{ held.head }}</code>, so this merge request shows the previous revision. Remove them from the source branch and push again{% if held.may_allow %}, or allow what isn't a secret{% endif %}.</p>
+  <p>Push protection found possible secrets in commit <code>{{ held.head }}</code>, so this merge request shows the previous revision. Remove them from the source branch and push again{% if held.may_allow %}, or allow what isn’t a secret{% endif %}.</p>
   <ul>
   {%- for fd in held.findings %}
     <li>{{ fd.description }} (<code>{{ fd.rule }}</code>) in {{ fd.place }}: <code>{{ fd.excerpt }}</code>{% if let Some(href) = fd.allow %} · <a href="{{ href }}">Allow</a>{% endif %}</li>
@@ -106,7 +106,7 @@
 {%- endif %}
 {%- if let Some(w) = h.waits %}
 {%- call msg::notice("warning") %}
-  <h2>{% call m::icon(ctx, "lock") %}{% endcall %} New commits in the source aren't taken over</h2>
+  <h2>{% call m::icon(ctx, "lock") %}{% endcall %} New commits in the source aren’t taken over</h2>
   <p>Fewer people can read the source repository than this one, {% if w.access_ended %}and whoever agreed to make its commits readable here can no longer push to it{% else %}and nobody has agreed yet to make its new commits readable here{% endif %}. This merge request stays at its current revision{% if !w.may_agree %} until someone who can push to the source agrees on this page{% endif %}.</p>
   {%- if w.may_agree %}
   <p>If you agree, everyone who can read this repository can read what is pushed to the source branch, for as long as you can push to it yourself.</p>

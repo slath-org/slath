@@ -17,7 +17,7 @@
 <h2 id="about-heading">About</h2>
 <form method="post" action="{{ base }}/general" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::field("description", "Description", "Up to 500 characters; shown under the repository's name.", self.error("description").unwrap_or_default(), true) %}
+  {%- call f::field("description", "Description", "Up to 500 characters; shown under the repository’s name.", self.error("description").unwrap_or_default(), true) %}
   <input id="description" name="description" type="text" value="{{ description }}" maxlength="500"{% call f::described("description", "x", self.error("description").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::field("default_branch", "Default branch", "", self.error("default_branch").unwrap_or_default()) %}
@@ -39,8 +39,8 @@
 <div class="section-head">
   <h2 id="pp-heading">Push protection</h2>
   {%- call c::popover(ctx, "About push protection") %}
-  <p>Unless it's off, Slath checks each push for secrets, such as access tokens and private keys, before it accepts the push.</p>
-  <p>A finding that isn't a secret can be allowed from the link the push prints; who may allow it is set below.</p>
+  <p>Unless it’s off, Slath checks each push for secrets, such as access tokens and private keys, before it accepts the push.</p>
+  <p>A finding that isn’t a secret can be allowed from the link the push prints; who may allow it is set below.</p>
   {%- endcall %}
 </div>
 <form method="post" action="{{ base }}/push-protection" class="form-layout" novalidate>
@@ -54,7 +54,7 @@
   {%- call f::option("checkbox", "pp-admins", "admins_allow", "1", "Only administrators may allow findings", admins_allow, "Otherwise any writer can, from the link in a rejected push.") %}{% endcall %}
   {%- endcall %}
   {%- call f::option("radio", "pp-warn", "mode", "warn", "Warn", push_protection == "warn", "The push is accepted with a warning.") %}{% endcall %}
-  {%- call f::option("radio", "pp-off", "mode", "off", "Off", push_protection == "off", "Pushes aren't scanned.") %}{% endcall %}
+  {%- call f::option("radio", "pp-off", "mode", "off", "Off", push_protection == "off", "Pushes aren’t scanned.") %}{% endcall %}
   {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> push protection</span></button>{% endcall %}
 </form>
@@ -69,21 +69,21 @@
   <input id="stalled_after_days" name="stalled_after_days" type="number" inputmode="numeric" min="1" max="365" value="{{ stalled_after_days }}"{% call f::described("stalled_after_days", "x", stalled_error) %}{% endcall %}>
   {%- endcall %}
   {%- let reminder_error = self.error("review_reminder_days").unwrap_or_default() %}
-  {%- call f::field("review_reminder_days", "Remind after (days)", "A reviewer who hasn't answered, and the author, hear once at each of these ages. Up to 3, such as 2, 7; leave it empty for no reminders.", reminder_error) %}
+  {%- call f::field("review_reminder_days", "Remind after (days)", "A reviewer who hasn’t answered, and the author, hear once at each of these ages. Up to 3, such as 2, 7; leave it empty for no reminders.", reminder_error) %}
   <input id="review_reminder_days" name="review_reminder_days" type="text" inputmode="numeric" autocomplete="off" value="{{ review_reminder_days }}"{% call f::described("review_reminder_days", "x", reminder_error) %}{% endcall %}>
   {%- endcall %}
   {%- let prefix_error = self.error("change_source_prefix").unwrap_or_default() %}
   {%- call f::field("change_source_prefix", "Branches that open a merge request", "Pushing a branch whose name starts with this opens a merge request into the default branch, and branch lists leave such branches out. push- matches the branches jj git push --change creates. Leave it empty to treat every branch alike.", prefix_error) %}
   <input id="change_source_prefix" name="change_source_prefix" type="text" maxlength="32" autocomplete="off" spellcheck="false" value="{{ change_source_prefix }}"{% call f::described("change_source_prefix", "x", prefix_error) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::question("ai_disclosure", "Disclosure of AI involvement", "Whether a merge request must say how much AI did before it can merge. It's a claim; Slath shows it apart from what it sees itself.", self.error("ai_disclosure").unwrap_or_default()) %}
+  {%- call f::question("ai_disclosure", "Disclosure of AI involvement", "Whether a merge request must say how much AI did before it can merge. It’s a claim; Slath shows it apart from what it sees itself.", self.error("ai_disclosure").unwrap_or_default()) %}
   {%- call f::option("radio", "aid-optional", "ai_disclosure", "optional", "Optional", ai_disclosure == "optional") %}{% endcall %}
   {%- call f::option("radio", "aid-outside", "ai_disclosure", "outside", "Required from outside contributors", ai_disclosure == "outside", "People without a role in this repository or its organization.") %}{% endcall %}
   {%- call f::option("radio", "aid-everyone", "ai_disclosure", "everyone", "Required from everyone", ai_disclosure == "everyone") %}{% endcall %}
   {%- endcall %}
   {%- call f::question("outside_merge_requests", "Merge requests from outside", "From people without a role in this repository or its organization.", self.error("outside_merge_requests").unwrap_or_default()) %}
   {%- call f::option("radio", "out-open", "outside_merge_requests", "open", "Take them like any other", outside_merge_requests == "open") %}{% endcall %}
-  {%- call f::option("radio", "out-triage", "outside_merge_requests", "triage", "A member looks at them first", outside_merge_requests == "triage", "Until one is accepted, nobody is asked to review it, watchers don't hear of it, and CI doesn't start.") %}{% endcall %}
+  {%- call f::option("radio", "out-triage", "outside_merge_requests", "triage", "A member looks at them first", outside_merge_requests == "triage", "Until one is accepted, nobody is asked to review it, watchers don’t hear of it, and CI doesn’t start.") %}{% endcall %}
   {%- call f::option("radio", "out-members", "outside_merge_requests", "members", "Take none", outside_merge_requests == "members") %}{% endcall %}
   {%- endcall %}
   <p class="hint">None of this holds for <a href="/{{ header.namespace }}/{{ header.name }}/trusted-contributors">trusted contributors</a>.</p>
@@ -114,7 +114,7 @@
   {%- call c::popover(ctx, "About agents") %}
   <p>A work order can ask its bot for a plan before code: how it means to do the work, which a person approves.</p>
   <p>Agents can upload an account of how they made a change: a summary and, if kept, the transcript. It shows next to the change on its merge request.</p>
-  <p>Records are encrypted, never part of the repository's Git data, and never copied to forks.</p>
+  <p>Records are encrypted, never part of the repository’s Git data, and never copied to forks.</p>
   {%- endcall %}
 </div>
 <form method="post" action="{{ base }}/context" class="form-layout" novalidate>
@@ -125,25 +125,25 @@
   {%- endfor %}
   {%- endcall %}
   {%- call f::question("context_visibility", "Who sees agent context", "", self.error("context_visibility").unwrap_or_default()) %}
-  {%- call f::option("radio", "cv-writers", "visibility", "writers", "Writers (recommended)", context_visibility == "writers", "People who can push, the person who asked for the work, and the bot's owner.") %}{% endcall %}
+  {%- call f::option("radio", "cv-writers", "visibility", "writers", "Writers (recommended)", context_visibility == "writers", "People who can push, the person who asked for the work, and the bot’s owner.") %}{% endcall %}
   {%- let readers_hint %}Everyone who can read the code{% if visibility == "public" %}, so anyone: this repository is public{% endif %}.{% endlet %}
   {%- call f::option("radio", "cv-readers", "visibility", "readers", "Readers", context_visibility == "readers", readers_hint) %}{% endcall %}
   {%- call f::option("radio", "cv-off", "visibility", "off", "Off", context_visibility == "off", "New records are refused. Existing ones stay visible to writers until deleted.") %}{% endcall %}
   {%- endcall %}
   {%- call f::question("context_detail", "What records keep") %}
-  {%- call f::option("radio", "cd-summary", "detail", "summary", "Summary", context_detail == "summary", "What the agent meant to do, what came of it, and what's left open.") %}{% endcall %}
+  {%- call f::option("radio", "cd-summary", "detail", "summary", "Summary", context_detail == "summary", "What the agent meant to do, what came of it, and what’s left open.") %}{% endcall %}
   {%- call f::option("radio", "cd-full", "detail", "full", "Summary and transcript", context_detail == "full", "Also the prompts, responses, and tool calls. Applies to new records.") %}{% endcall %}
   {%- endcall %}
   {%- let retention_error = self.error("context_retention_days").unwrap_or_default() %}
   {%- call f::field("context_retention_days", "Delete records after (days)", "Empty keeps them until someone deletes them. Older records are deleted within the hour, also after lowering it.", retention_error) %}
   <input id="context_retention_days" name="retention_days" type="number" inputmode="numeric" min="1" max="3650" value="{% if let Some(d) = context_retention_days %}{{ d }}{% endif %}"{% call f::described("context_retention_days", "x", retention_error) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::question("claim_media", "Images in briefs", "Screenshots in a brief are the author's claim, like its text. Slath removes their metadata but can't check what they show.", self.error("claim_media").unwrap_or_default()) %}
+  {%- call f::question("claim_media", "Images in briefs", "Screenshots in a brief are the author’s claim, like its text. Slath removes their metadata but can’t check what they show.", self.error("claim_media").unwrap_or_default()) %}
   {%- call f::option("radio", "cm-everyone", "claim_media", "everyone", "Everyone who writes briefs", claim_media == "everyone", "People and bots, such as an agent showing the screen after its change.") %}{% endcall %}
   {%- call f::option("radio", "cm-people", "claim_media", "people", "People only", claim_media == "people") %}{% endcall %}
   {%- call f::option("radio", "cm-off", "claim_media", "off", "Nobody", claim_media == "off", "Briefs with images are refused. Images already shown stay.") %}{% endcall %}
   {%- endcall %}
-  {%- call f::option("checkbox", "cv-entire", "entire_import", "1", "Accept Entire checkpoints (experimental)", context_entire_import, "Agents that record sessions with the Entire CLI can upload them; Entire's format may change without notice.") %}{% endcall %}
+  {%- call f::option("checkbox", "cv-entire", "entire_import", "1", "Accept Entire checkpoints (experimental)", context_entire_import, "Agents that record sessions with the Entire CLI can upload them; Entire’s format may change without notice.") %}{% endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> agent settings</span></button>{% endcall %}
 </form>
 </section>

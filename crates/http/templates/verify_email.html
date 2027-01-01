@@ -24,7 +24,7 @@
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Confirm</button>{% endcall %}
 </form>
 {%- else %}
-{%- call msg::notice("warning") %}<p>This link doesn't work: it has expired or was already used. You can send a new one from your <a href="/-/settings/emails">email settings</a>.</p>{% endcall %}
+{%- call msg::notice("warning") %}<p>This link doesn’t work: it has expired or was already used. You can send a new one from your <a href="/-/settings/emails">email settings</a>.</p>{% endcall %}
 {%- endif %}
 </div>
 {% endblock %}

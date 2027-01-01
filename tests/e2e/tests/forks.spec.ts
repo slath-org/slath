@@ -24,7 +24,7 @@ test("conf_a11y_04_fork_a_repository", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fork this repository");
   await expect(page.getByLabel("Owner").locator("option", { hasText: /^alice$/ })).toHaveCount(0);
   await expect(page.getByLabel(/^Public\./)).toHaveCount(0);
-  await expect(page.getByText("A fork can't be more visible")).toBeVisible();
+  await expect(page.getByText("A fork can’t be more visible")).toBeVisible();
   await expectAccessible(page);
   await page.getByLabel("Owner").selectOption(org);
   await tapOrClick(page, page.getByRole("button", { name: "Create fork" }));

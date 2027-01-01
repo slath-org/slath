@@ -356,7 +356,7 @@ fn conf_agent_15_briefs_on_the_change_page_and_their_form() {
     let shown = carol.get(&page).body;
     for text in [
         "<h2 id=\"brief-heading\">Brief</h2>",
-        "Author&#39;s claim",
+        "Author’s claim",
         "Add the a file",
         "One line\nper letter",
         "<p class=\"commit-body\"><strong>Before</strong>\nNo a</p>",
@@ -1099,7 +1099,7 @@ fn conf_agent_17_items_carry_forward_only_when_their_lines_survive_exactly() {
     for text in [
         "This version has no brief of its own.",
         &format!(
-            "From <a href=\"{page}?rev=2#brief\">version 1's brief</a>, the items whose lines are unchanged here; 2 more stay there."
+            "From <a href=\"{page}?rev=2#brief\">version 1’s brief</a>, the items whose lines are unchanged here; 2 more stay there."
         ),
         "<h3>Effect 1 <span class=\"text-secondary\">· from v1</span></h3>",
         "<code>big.txt:4–6</code>",
@@ -1272,10 +1272,7 @@ fn conf_agent_17_the_merge_request_page_shows_and_writes_its_brief() {
     let form = format!("{mr}/brief");
     let f = bob.get(&form).body;
     assert!(f.contains(&format!("Write a brief for !{}", w.n)), "{f}");
-    assert!(
-        f.contains("this revision&#39;s diff") || f.contains("this revision's diff"),
-        "{f}"
-    );
+    assert!(f.contains("this revision’s diff"), "{f}");
     let r = submit(
         &mut bob,
         &form,

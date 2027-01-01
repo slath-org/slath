@@ -9,7 +9,7 @@
   <p class="page-head-intro">A fork is your own copy of the branches and tags, to change freely and offer back with a merge request.{% if forks > 0 %} <a href="/{{ header.namespace }}/{{ header.name }}/forks">{{ forks }} existing fork{% if forks != 1 %}s{% endif %}</a>.{% endif %}</p>
 </header>
 {%- if namespaces.is_empty() %}
-<p>It's already in your namespace, and you aren't in an organization to fork it into. To change it, push a branch and open a merge request.</p>
+<p>It’s already in your namespace, and you aren’t in an organization to fork it into. To change it, push a branch and open a merge request.</p>
 {%- else %}
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/fork" class="form-layout" novalidate>
 {% include "settings/errors.html" %}

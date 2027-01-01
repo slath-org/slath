@@ -3,7 +3,7 @@
 {% block admin %}
 <header class="page-head">
   <div class="page-head-row"><h1>Bots</h1></div>
-  <p class="page-head-intro">Every bot of the instance. Merge requests and pushes count in every repository. Their owners manage their tokens and keys on the bot's page.</p>
+  <p class="page-head-intro">Every bot of the instance. Merge requests and pushes count in every repository. Their owners manage their tokens and keys on the bot’s page.</p>
 </header>
 {%- if let Some(sm) = message %}
 {%- call msg::saved(sm) %}{% endcall %}

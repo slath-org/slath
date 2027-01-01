@@ -135,7 +135,7 @@ test("conf_jj_07_conflicts_recorded_by_jj_on_change_pages", async ({ page }) => 
   await tapOrClick(page, page.getByRole("link", { name: "Add top" }));
   // The frame, not the readiness card, which has the same name.
   const conflict = page.locator("#conflict");
-  await expect(conflict).toContainText("can't merge until a push resolves it");
+  await expect(conflict).toContainText("can’t merge until a push resolves it");
   await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Conflict");
   await expectAccessible(page);
   // The change above points at the lowest conflict, whose page shows how
@@ -257,7 +257,7 @@ test("conf_agent_15_a_brief_written_on_its_page_shows_on_the_change", async ({ p
   await page.getByRole("group", { name: "Verification", exact: true }).getByRole("textbox", { name: /^(Text|Verification \d+)$/ }).last().fill("Read it twice");
   await tapOrClick(page, page.getByRole("button", { name: "Save brief" }));
   const brief = page.getByRole("region", { name: "Brief", exact: true });
-  await expect(brief).toContainText("Author's claim");
+  await expect(brief).toContainText("Author’s claim");
   await expect(brief).toContainText(intent);
   await expect(brief).toContainText(before);
   // What it says it checked stands next to the checks on its commit.

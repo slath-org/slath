@@ -7,7 +7,7 @@
 <div class="page page-form-wide">
 <header class="page-head">
   <div class="page-head-row"><h1>Propose instruction change</h1></div>
-  <p class="page-head-intro">From <a href="{{ back }}">a review thread on !{{ form.number }}</a>. Opens a merge request into <code>{{ form.target_branch }}</code>; agents get the change once it's merged.</p>
+  <p class="page-head-intro">From <a href="{{ back }}">a review thread on !{{ form.number }}</a>. Opens a merge request into <code>{{ form.target_branch }}</code>; agents get the change once it’s merged.</p>
 </header>
 <section class="frame" aria-labelledby="lesson-thread">
   <h2 id="lesson-thread" class="frame-title">The thread</h2>
@@ -25,8 +25,8 @@
   {%- call f::field("text", file.path, text_hint, self.error("text").unwrap_or_default()) %}
   <textarea id="text" name="text" rows="16" autocomplete="off" spellcheck="false"{% call f::described("text", text_hint, self.error("text").unwrap_or_default()) %}{% endcall %}>{{ text }}</textarea>
   {%- endcall %}
-  {%- call f::field("title", "Title", "The merge request's title and the commit message.", self.error("title").unwrap_or_default()) %}
-  <input id="title" name="title" type="text" value="{{ title }}" maxlength="256" required{% call f::described("title", "The merge request's title and the commit message.", self.error("title").unwrap_or_default()) %}{% endcall %}>
+  {%- call f::field("title", "Title", "The merge request’s title and the commit message.", self.error("title").unwrap_or_default()) %}
+  <input id="title" name="title" type="text" value="{{ title }}" maxlength="256" required{% call f::described("title", "The merge request’s title and the commit message.", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Open merge request</button><a class="button button-quiet" href="{{ choose_href }}">Choose another file</a><a class="button button-quiet" href="{{ back }}">Cancel</a>{% endcall %}
 </form>
@@ -39,8 +39,8 @@
   {%- call f::option("radio", file_id, "path", p, p, loop.first) %}{% endcall %}
   {%- endfor %}
   {%- call f::option_follow_up("radio", "path-new", "path", "", "A new file", form.files.is_empty()) %}
-  {%- call f::field("new_path", "Path", "Such as AGENTS.md or a directory's CLAUDE.md.") %}
-  <input id="new_path" name="new_path" type="text" value="{{ new_path }}" spellcheck="false" autocomplete="off"{% call f::described("new_path", "Such as AGENTS.md or a directory's CLAUDE.md.", "") %}{% endcall %}>
+  {%- call f::field("new_path", "Path", "Such as AGENTS.md or a directory’s CLAUDE.md.") %}
+  <input id="new_path" name="new_path" type="text" value="{{ new_path }}" spellcheck="false" autocomplete="off"{% call f::described("new_path", "Such as AGENTS.md or a directory’s CLAUDE.md.", "") %}{% endcall %}>
   {%- endcall %}
   {%- endcall %}
   {%- endcall %}

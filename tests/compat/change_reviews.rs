@@ -603,7 +603,7 @@ fn conf_review_04_change_pages_show_checks_per_version() {
     let checks = checks_section(&now);
     assert!(checks.contains("ci/build : success"), "{checks}");
     assert!(checks.contains("Reported by alice"), "{checks}");
-    assert!(!checks.contains("don't count"), "{checks}");
+    assert!(!checks.contains("don’t count"), "{checks}");
 
     // A new version of the change: its checks are its own, none yet.
     let p = w.w.path();
@@ -633,7 +633,7 @@ fn conf_review_04_change_pages_show_checks_per_version() {
     let old = checks_section(&page(&mut ui, "?rev=1"));
     assert!(old.contains("ci/build : success"), "{old}");
     assert!(
-        old.contains("On version 1, not the current version 2, so they don't count."),
+        old.contains("On version 1, not the current version 2, so they don’t count."),
         "{old}"
     );
 }

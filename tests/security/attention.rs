@@ -362,7 +362,7 @@ fn conf_agent_09_only_bots_iterate_and_checks_can_be_skipped() {
     let t = Setup::new();
     // A person's merge request is ready at once.
     let alice_url = t.s.url(&DEMO);
-    t.push(&alice_url, "by-alice", "a person's work");
+    t.push(&alice_url, "by-alice", "a person’s work");
     let human = t.open(&t.alice, "by-alice");
     assert_eq!(t.mr(human)["attention"], "ready");
     assert!(t.requirement(human, "iterating").is_none());

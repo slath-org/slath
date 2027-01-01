@@ -50,13 +50,13 @@
 <form method="post" action="{{ keys_base }}" class="form-layout-wide" novalidate>
 {% include "settings/errors.html" %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::field("key", "Public key", "The contents of the machine's .pub file. Use a key that no person or other repository uses; Ed25519 and ECDSA keys and RSA keys of at least 3072 bits are accepted.", self.error("key").unwrap_or_default()) %}
+  {%- call f::field("key", "Public key", "The contents of the machine’s .pub file. Use a key that no person or other repository uses; Ed25519 and ECDSA keys and RSA keys of at least 3072 bits are accepted.", self.error("key").unwrap_or_default()) %}
   <textarea id="key" name="key" rows="4" required spellcheck="false" autocapitalize="none"{% call f::described("key", "x", self.error("key").unwrap_or_default()) %}{% endcall %}>{{ key }}</textarea>
   {%- endcall %}
-  {%- call f::field("title", "Title", "Defaults to the key's comment.", self.error("title").unwrap_or_default(), true) %}
+  {%- call f::field("title", "Title", "Defaults to the key’s comment.", self.error("title").unwrap_or_default(), true) %}
   <input id="title" name="title" type="text" value="{{ title }}" maxlength="100"{% call f::described("title", "x", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::option("checkbox", "can_push", "can_push", "1", "Allow pushing", can_push, "It pushes like someone with write access: branch protection applies, and it can't move or delete tags.") %}{% endcall %}
+  {%- call f::option("checkbox", "can_push", "can_push", "1", "Allow pushing", can_push, "It pushes like someone with write access: branch protection applies, and it can’t move or delete tags.") %}{% endcall %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Add<span class="visually-hidden"> deploy key</span></button>{% endcall %}
 </form>
 </section>

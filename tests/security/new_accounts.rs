@@ -100,7 +100,7 @@ fn conf_auth_08_a_new_account_makes_only_so_much_among_strangers() {
         ("expires", "30"),
     ];
     let r = submit(&mut web, page, &format!("{page}/tokens"), &fields);
-    let at = r.body.find("slath_bot_").expect("the bot's token");
+    let at = r.body.find("slath_bot_").expect("the bot’s token");
     let is_part = |c: &char| c.is_ascii_alphanumeric() || *c == '_';
     let bot: String = r.body[at..].chars().take_while(is_part).collect();
     refused(&s, &bot, ISSUES, &issue);

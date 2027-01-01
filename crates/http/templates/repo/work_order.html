@@ -56,7 +56,7 @@
 <section class="section" aria-labelledby="plan-heading">
   <h2 id="plan-heading">Plan</h2>
   {%- if pushes_wait %}
-  {%- call msg::notice("info") %}<p>The bot can't push until a plan is approved.</p>{% endcall %}
+  {%- call msg::notice("info") %}<p>The bot can’t push until a plan is approved.</p>{% endcall %}
   {%- endif %}
   {%- if let Some(cur) = plan %}
   <article class="stack" id="plan-v{{ cur.version }}" aria-labelledby="plan-v{{ cur.version }}-title">
@@ -141,7 +141,7 @@
       <div class="item-main">
         {%- if let Some(d) = e.delivered %}
         <p class="item-title"><bdi>{{ d }}</bdi></p>
-        <p class="item-meta text-secondary">To the bot's task token · {% call c::time(e.at) %}{% endcall %}</p>
+        <p class="item-meta text-secondary">To the bot’s task token · {% call c::time(e.at) %}{% endcall %}</p>
         {%- else %}
         <p class="item-title"><code>{{ e.action }}</code></p>
         <p class="item-meta text-secondary">{{ e.decision }}{% if !e.rule.is_empty() %} by <code>{{ e.rule }}</code>{% endif %}{% if !e.target.is_empty() %} · <bdi>{{ e.target }}</bdi>{% endif %} · {% call p::who(ctx, e.who, false) %}{% endcall %} · {% call c::time(e.at) %}{% endcall %}</p>

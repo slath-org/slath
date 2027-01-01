@@ -21,10 +21,10 @@
 {%- if tag_now != TagNow::Same && !r.is_draft %}
 {%- call msg::notice() %}<p>The tag is {% if tag_now == TagNow::Gone %}gone{% else %}at another commit now{% endif %}. This release stays as it was published.</p>{% endcall %}
 {%- else if tag_now != TagNow::Same %}
-{%- call msg::notice("warning") %}<p>The tag is {% if tag_now == TagNow::Gone %}gone{% else %}at another commit now{% endif %}, so this draft can't be published. Put the tag back, or delete the draft and make a new one.</p>{% endcall %}
+{%- call msg::notice("warning") %}<p>The tag is {% if tag_now == TagNow::Gone %}gone{% else %}at another commit now{% endif %}, so this draft can’t be published. Put the tag back, or delete the draft and make a new one.</p>{% endcall %}
 {%- else if can_publish %}
 {%- call msg::notice_action() %}
-  <p>Only people who can write see this draft. Once it's published, its files stay as they are.</p>
+  <p>Only people who can write see this draft. Once it’s published, its files stay as they are.</p>
   <form method="post" action="{{ base }}/releases/{{ r.id }}/publish"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="version" value="{{ r.version }}"><button type="submit" class="button button-primary">Publish</button></form>
 {%- endcall %}
 {%- endif %}

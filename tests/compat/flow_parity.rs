@@ -374,7 +374,7 @@ fn run(world: &World, made: Made, strategy: &str) -> Record {
         json!({"verdict": "approve", "change": bottom}),
     );
     rec.add(
-        "mergeability after a change's review",
+        "mergeability after a change’s review",
         &strip(world.get(n, "/mergeability")).to_string(),
         &branch,
         n,

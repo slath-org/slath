@@ -81,7 +81,7 @@ test("conf_review_27_the_merge_request_list_filters_by_project", async ({ page }
   await expectAccessible(page);
   // A project that isn't one any more says so.
   await page.goto("/alice/mono/merge-requests?state=open&project=gone");
-  await expect(page.getByText("gone isn't a project of this repository.")).toBeVisible();
+  await expect(page.getByText("gone isn’t a project of this repository.")).toBeVisible();
 });
 
 test("conf_review_27_an_issue_names_a_project", async ({ page }) => {

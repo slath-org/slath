@@ -56,7 +56,7 @@
   {%- if f.index + 1 < diff.files.len() %}<a class="skip-file" href="#diff-{{ f.index + 1 }}">Skip to the next file</a>{% endif %}
   {%- if f.load != "now" %}
   <p class="diff-placeholder text-secondary">
-    <span>{% if f.viewed %}You marked this file viewed; it hasn't changed since.{% else if f.folded %}Folded: {{ f.reason }}.{% else if f.load == "click" %}This file has many changes.{% else %}Loading…{% endif %}</span>
+    <span>{% if f.viewed %}You marked this file viewed; it hasn’t changed since.{% else if f.folded %}Folded: {{ f.reason }}.{% else if f.load == "click" %}This file has many changes.{% else %}Loading…{% endif %}</span>
     {%- if f.has_lines || !f.folded %}
     <a class="button" href="{{ diff.file_href(f.index) }}" hx-get="{{ diff.file_href(f.index) }}" hx-target="closest section" hx-swap="outerHTML"{% if f.load == "scroll" %} hx-trigger="revealed"{% endif %} {% call m::hx(ctx.nonce) %}{% endcall %}>Load diff</a>
     {%- endif %}

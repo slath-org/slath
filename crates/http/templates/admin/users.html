@@ -60,7 +60,7 @@
   {%- call f::field("username", "Username", "", self.error("username").unwrap_or_default()) %}
   <input id="username" name="username" type="text" value="{{ username }}" required autocapitalize="none" spellcheck="false"{% call f::described("username", "", self.error("username").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::field("email", "Email", "The account's primary address.", self.error("email").unwrap_or_default(), true) %}
+  {%- call f::field("email", "Email", "The account’s primary address.", self.error("email").unwrap_or_default(), true) %}
   <input id="email" name="email" type="email" value="{{ email }}" autocomplete="off"{% call f::described("email", "x", self.error("email").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::option("checkbox", "admin", "admin", "1", "Site administrator") %}{% endcall %}

@@ -12,7 +12,7 @@
 {% include "settings/errors.html" %}
 <section class="section" aria-labelledby="avatar-heading">
   <h2 id="avatar-heading">Avatar</h2>
-  {% call p::avatar_upload(ctx, org, avatar_url, "/" ~ org ~ "/-/settings/avatar", has_avatar, "from the organization's name", self.error("avatar").unwrap_or_default()) %}{% endcall %}
+  {% call p::avatar_upload(ctx, org, avatar_url, "/" ~ org ~ "/-/settings/avatar", has_avatar, "from the organization’s name", self.error("avatar").unwrap_or_default()) %}{% endcall %}
 </section>
 <section class="section" aria-labelledby="profile-heading">
   <h2 id="profile-heading">Profile</h2>
@@ -21,7 +21,7 @@
     {%- call f::field("display_name", "Display name", "", self.error("display_name").unwrap_or_default(), true) %}
     <input id="display_name" name="display_name" type="text" value="{{ display_name }}" maxlength="100"{% call f::described("display_name", "", self.error("display_name").unwrap_or_default()) %}{% endcall %}>
     {%- endcall %}
-    {%- call f::field("description", "Description", "Up to 500 characters; shown on the organization's page.", self.error("description").unwrap_or_default(), true) %}
+    {%- call f::field("description", "Description", "Up to 500 characters; shown on the organization’s page.", self.error("description").unwrap_or_default(), true) %}
     <textarea id="description" name="description" rows="3" maxlength="500"{% call f::described("description", "x", self.error("description").unwrap_or_default()) %}{% endcall %}>{{ description }}</textarea>
     {%- endcall %}
     {%- call f::buttons() %}<button type="submit" class="button button-primary">Save<span class="visually-hidden"> profile</span></button>{% endcall %}
@@ -35,7 +35,7 @@
     {%- call f::option("radio", "dmr-none", "default_member_role", "none", "None", default_member_role == "none", "Only the repositories they or their teams are given.") %}{% endcall %}
     {%- call f::option("radio", "dmr-read", "default_member_role", "read", "Read", default_member_role == "read", "Every repository of the organization.") %}{% endcall %}
     {%- endcall %}
-    {%- call f::option("checkbox", "require_mfa", "require_mfa", "1", "Require two-factor authentication", require_mfa, "Members and collaborators without it lose access to the organization's repositories until they set it up.") %}{% endcall %}
+    {%- call f::option("checkbox", "require_mfa", "require_mfa", "1", "Require two-factor authentication", require_mfa, "Members and collaborators without it lose access to the organization’s repositories until they set it up.") %}{% endcall %}
     {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> policies</span></button>{% endcall %}
   </form>
 </section>

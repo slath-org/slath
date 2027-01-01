@@ -8,7 +8,7 @@
 {% include "settings/saved.html" %}
 <form method="post" action="/-/settings/notifications" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- let email_hint %}{% if email_enabled %}Only to a confirmed address. Every email has a link to stop notifications about its issue or merge request.{% else %}This instance doesn't send email, so notifications only appear in your inbox.{% endif %}{% endlet %}
+  {%- let email_hint %}{% if email_enabled %}Only to a confirmed address. Every email has a link to stop notifications about its issue or merge request.{% else %}This instance doesn’t send email, so notifications only appear in your inbox.{% endif %}{% endlet %}
   {%- call f::option("checkbox", "email", "email", "on", "Also send notifications by email", email_on, email_hint) %}{% endcall %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Save</button>{% endcall %}
 </form>
