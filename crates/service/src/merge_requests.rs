@@ -1277,7 +1277,8 @@ impl Services {
     }
 
     /// [`Self::sync_mr`] after a push that moved the source to `pushed`,
-    /// which counts if the branch is gone again by now.
+    /// which counts if the branch is gone again by now. The target's
+    /// repository has that commit.
     pub(crate) async fn sync_pushed_mr(
         &self,
         id: MergeRequestId,
@@ -1339,7 +1340,8 @@ impl Services {
             let head = self.branch_head(source_repo, &source).await?;
             head.or_else(|| pushed.clone())
         } else {
-            self.fetch_mr_source(&m, source_repo, &source).await?
+            let head = self.fetch_mr_source(&m, source_repo, &source).await?;
+            head.or_else(|| pushed.clone())
         };
         let Some(head) = head else {
             return Ok(None);
@@ -1538,6 +1540,7 @@ impl Services {
     pub(crate) async fn mrs_after_push(
         &self,
         repo: RepoId,
+        push: uuid::Uuid,
         pusher: Option<UserId>,
         updates: &[slath_git::ipc::RefUpdate],
     ) -> Result<()> {
@@ -1559,17 +1562,9 @@ impl Services {
                 for mr in slath_db::merge_requests::open_by_target(&self.pool, repo, branch).await?
                 {
                     self.queue_auto_merge(mr).await;
-                    slath_db::mr_ledger::append(
-                        &self.pool,
-                        mr,
-                        &slath_db::mr_ledger::NewEntry {
-                            kind: "target_moved",
-                            detail: serde_json::json!({"old": u.old, "new": u.new}),
-                            actor: pusher,
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
+                    let moved = (u.old.as_str(), u.new.as_str());
+                    slath_db::mr_ledger::append_target_moved(&self.pool, mr, push, moved, pusher)
+                        .await?;
                 }
             }
             for (id, target_repo, _) in
@@ -1678,10 +1673,10 @@ impl Services {
         if is_early.map_err(|e| JobError::Retry(e.to_string()))? {
             return Err(JobError::Later(std::time::Duration::from_secs(1)));
         }
-        self.land_after_push(repo, pusher, &updates)
+        self.land_after_push(repo, push, pusher, &updates)
             .await
             .map_err(|e| JobError::Retry(e.to_string()))?;
-        self.mrs_after_push(repo, pusher, &updates)
+        self.mrs_after_push(repo, push, pusher, &updates)
             .await
             .map_err(|e| JobError::Retry(e.to_string()))?;
         self.close_after_push(repo, pusher, &updates)

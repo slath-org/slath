@@ -20,6 +20,7 @@ use slath_core::ids::{RepoId, UserId};
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_changes as db;
 use slath_git::ObjectId;
+use slath_git::args::RefName;
 use slath_git::changes::{Placed, StackCommit};
 use slath_git::ipc::RefUpdate;
 
@@ -39,6 +40,7 @@ impl Services {
     pub(crate) async fn land_after_push(
         &self,
         repo: RepoId,
+        push: uuid::Uuid,
         pusher: Option<UserId>,
         updates: &[RefUpdate],
     ) -> Result<()> {
@@ -74,7 +76,14 @@ impl Services {
                     .find(|s| before.source_repo_id == Some(repo) && s.name == before.source_ref);
                 let pushed = moved.filter(|s| !s.new.bytes().all(|b| b == b'0'));
                 let pushed = pushed.and_then(|s| ObjectId::parse(&s.new).ok());
-                self.sync_pushed_mr(id, moved.and(pusher), pushed).await?;
+                let (by, pushed) = match pushed {
+                    Some(pushed) => (pusher, Some(pushed)),
+                    None => match self.last_version(&before, push).await? {
+                        Some((pushed, by)) => (by, Some(pushed)),
+                        None => (moved.and(pusher), None),
+                    },
+                };
+                self.sync_pushed_mr(id, by, pushed).await?;
                 let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await? else {
                     continue;
                 };
@@ -104,6 +113,35 @@ impl Services {
             }
         }
         Ok(())
+    }
+
+    /// The commit that a deleted source had at the time of `push`, and who
+    /// pushed it. An earlier push may have moved the source there, with
+    /// nobody having looked at it before the source was gone.
+    async fn last_version(
+        &self,
+        m: &MergeRequest,
+        push: uuid::Uuid,
+    ) -> Result<Option<(ObjectId, Option<UserId>)>> {
+        let Some(source) = m.source_repo_id else {
+            return Ok(None);
+        };
+        let name = RefName::parse(m.source_ref.clone())
+            .map_err(|_| ServiceError::internal("bad source ref"))?;
+        if self.branch_head(source, &name).await?.is_some() {
+            return Ok(None);
+        }
+        let last = slath_db::refs::last_moved_to(&self.pool, source, &m.source_ref, push).await?;
+        let Some((oid, by)) = last else {
+            return Ok(None);
+        };
+        let oid = ObjectId::parse(&oid).map_err(ServiceError::internal)?;
+        // A fork's commits may not be here. If this one has landed, it is.
+        let dir = self.repo_path(m.repo_id);
+        let is_here = slath_git::refs::commit_exists(&self.runner, &dir, &oid).await;
+        Ok(is_here
+            .map_err(ServiceError::internal)?
+            .then_some((oid, by)))
     }
 
     /// Records a merge request as merged by a push that moved its target
@@ -291,18 +329,16 @@ impl Services {
             .await?;
         }
         for (k, i) in &landing.modified {
-            self.landed_event(
-                &mut tx,
-                m,
-                pusher,
-                "possibly_landed",
-                serde_json::json!({
-                    "change": display(k),
-                    "commit": targets.get(*i).map(|c| c.oid.as_str()),
-                    "target": m.target_branch,
-                }),
-            )
-            .await?;
+            let data = serde_json::json!({
+                "change": display(k),
+                "commit": targets.get(*i).map(|c| c.oid.as_str()),
+                "target": m.target_branch,
+            });
+            // The push may be handled again, if a later step has failed.
+            let (kind, mr) = ("possibly_landed", *m.id.as_uuid());
+            if !slath_db::issues::has_event(&mut *tx, "merge_request", mr, kind, &data).await? {
+                self.landed_event(&mut tx, m, pusher, kind, data).await?;
+            }
         }
         tx.commit().await.map_err(ServiceError::internal)?;
         Ok(())

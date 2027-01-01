@@ -173,6 +173,29 @@ pub async fn push_updates(
     )))
 }
 
+/// Where the ref last pointed to when `push` was made, and who had moved it
+/// there, whatever became of it since. `None` if no push knows it.
+pub async fn last_moved_to(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    name: &[u8],
+    push: uuid::Uuid,
+) -> Result<Option<(String, Option<UserId>)>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT u.new_oid AS "oid!", p.pusher_id
+             FROM push_events p JOIN ref_updates u ON u.push_id = p.id
+            WHERE p.repo_id = $1 AND u.name = $2 AND u.new_oid IS NOT NULL
+              AND p.created_at <= (SELECT created_at FROM push_events WHERE id = $3)
+            ORDER BY p.created_at DESC, u.seq DESC LIMIT 1"#,
+        repo.as_uuid(),
+        name,
+        push
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.map(|r| (r.oid, r.pusher_id.map(UserId::from_uuid))))
+}
+
 /// Branches `pusher` pushed to `repo` over Git (HTTP or SSH) since `since`,
 /// newest first; merges and other updates Slath made for them aren't pushes.
 pub async fn recent_branch_pushes(

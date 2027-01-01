@@ -93,6 +93,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- When you push the merge of a branch and delete the branch right after, the merge request keeps the branch’s last version, even if recording it during the push failed.
+- If handling a push is repeated after an error, merge requests no longer note twice that a change has possibly landed.
 - With Docker and Podman, a few attempts with an unknown SSH key no longer lock out everybody whose connections arrive with the same address.
 - If one of a repository’s settings for merge requests is refused, none of them is saved, and the page shows what you entered.
 - A request to the API that changes several settings of a repository saves none of them if one is refused.

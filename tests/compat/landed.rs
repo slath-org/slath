@@ -210,6 +210,124 @@ fn conf_review_07_the_source_is_deleted_before_its_landing_is_handled() {
     assert_eq!((&m["head_oid"], &m["revisions"]), (&json!(head), &json!(2)));
 }
 
+/// Keeps new pushes from being handled, as if the server was busy, until
+/// [`handle_pushes`]. Recording the new version for the push's answer, which
+/// usually comes first, fails meanwhile.
+fn hold_pushes(c: &Ctx) {
+    c.s.db.execute(
+        "CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+           NEW.run_at := now() + interval '1 day'; RETURN NEW; END $$;
+         CREATE TRIGGER hold BEFORE INSERT ON jobs FOR EACH ROW
+           WHEN (NEW.kind = 'ref.updated') EXECUTE FUNCTION hold();
+         CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+           RAISE EXCEPTION 'not now'; END $$;
+         CREATE TRIGGER fail BEFORE INSERT ON mr_revisions FOR EACH ROW
+           EXECUTE FUNCTION fail();",
+    );
+}
+
+fn handle_pushes(c: &Ctx, held: &str) {
+    let waiting = "FROM jobs WHERE kind = 'ref.updated' AND run_at > now()";
+    let count = format!("SELECT count(*)::text {waiting}");
+    assert_eq!(c.s.db.query_one(&count), held);
+    // Changing them releases them in their order.
+    c.s.db.execute(
+        "DROP TRIGGER fail ON mr_revisions;
+         UPDATE jobs SET run_at = created_at WHERE kind = 'ref.updated' AND run_at > now();
+         NOTIFY slath_jobs, 'default'",
+    );
+}
+
+/// The source moves, the target gets it, and the source goes, each with a
+/// push of its own, before the first of them is handled: what has landed is
+/// the version from the first push, even if nothing has recorded it yet.
+#[test]
+fn conf_review_07_three_pushes_before_the_first_is_handled() {
+    let c = Ctx::start();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    seed(&c, &w);
+    c.git.ok(&w, &["switch", "-q", "-c", "topic", "main"]);
+    commit(&c, &w, "a.txt", "a\n", "Add a");
+    c.push(&w, &["topic"]);
+    let n = c.open_mr("topic");
+    hold_pushes(&c);
+    commit(&c, &w, "b.txt", "b\n", "Add b");
+    let head = c.git.ok(&w, &["rev-parse", "HEAD"]).trim().to_owned();
+    c.push(&w, &["topic"]);
+    c.git.ok(&w, &["switch", "-q", "main"]);
+    c.git.ok(
+        &w,
+        &["merge", "-q", "--no-ff", "-m", "Merge topic", "topic"],
+    );
+    c.push(&w, &["main"]);
+    c.push(&w, &[":topic"]);
+    handle_pushes(&c, "3");
+    let m = c.wait_state(n, "merged");
+    assert_eq!((&m["head_oid"], &m["revisions"]), (&json!(head), &json!(2)));
+    let pusher = "SELECT n.name::text FROM mr_revisions r JOIN users u ON u.id = r.pushed_by
+                    JOIN namespaces n ON n.id = u.namespace_id WHERE r.seq = 2";
+    assert_eq!(c.s.db.query_one(pusher), "alice");
+}
+
+/// A push whose job fails at a later step is handled again. What it has
+/// noted by then isn't noted twice.
+#[test]
+fn conf_review_07_a_push_that_is_handled_again_notes_nothing_twice() {
+    let c = Ctx::start();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    seed(&c, &w);
+    c.git.ok(&w, &["switch", "-q", "-c", "topic", "main"]);
+    let id = |n: u8| format!("Change-Id: I{}", format!("{n:x}").repeat(40));
+    for (n, file) in [(1, "a.txt"), (2, "b.txt"), (3, "c.txt")] {
+        commit(&c, &w, file, "new\n", &format!("Add {file}\n\n{}", id(n)));
+    }
+    c.push(&w, &["topic"]);
+    let mr = c.open_mr("topic");
+    c.wait_changes(mr, &["active", "active", "active"]);
+    // The first lands as it is, the second with other content.
+    c.git.ok(&w, &["switch", "-q", "main"]);
+    c.git.ok(&w, &["cherry-pick", "topic~2"]);
+    commit(
+        &c,
+        &w,
+        "b.txt",
+        "other\n",
+        &format!("Add b.txt\n\n{}", id(2)),
+    );
+    // With a second merge request, whose entry in the ledger fails once.
+    c.git.ok(&w, &["switch", "-q", "-c", "other", "main~2"]);
+    commit(&c, &w, "o.txt", "o\n", "Add o");
+    c.push(&w, &["other"]);
+    c.open_mr("other");
+    c.git.ok(&w, &["switch", "-q", "main"]);
+    c.s.db.execute(
+        "CREATE FUNCTION fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+           IF EXISTS (SELECT 1 FROM mr_ledger WHERE kind = 'target_moved')
+              AND EXISTS (SELECT 1 FROM jobs WHERE kind = 'ref.updated'
+                             AND state = 'running' AND attempts < 2)
+           THEN RAISE EXCEPTION 'not yet'; END IF;
+           RETURN NEW; END $$;
+         CREATE TRIGGER fails BEFORE INSERT ON mr_ledger FOR EACH ROW
+           WHEN (NEW.kind = 'target_moved') EXECUTE FUNCTION fails();",
+    );
+    c.push(&w, &["main"]);
+    let start = Instant::now();
+    let done = "SELECT max(attempts)::text FROM jobs WHERE kind = 'ref.updated' AND state = 'done'";
+    while c.s.db.query_one(done) != "2" {
+        assert!(start.elapsed() < Duration::from_secs(60), "{}", c.s.log());
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let noted = "SELECT string_agg(kind, ' ' ORDER BY kind) FROM (
+                     SELECT kind FROM timeline_events WHERE kind LIKE '%landed'
+                     UNION ALL SELECT kind FROM mr_ledger WHERE kind = 'target_moved') all_kinds";
+    assert_eq!(
+        c.s.db.query_one(noted),
+        "changes_landed possibly_landed target_moved target_moved"
+    );
+}
+
 #[test]
 fn conf_review_07_target_and_source_deleted_in_one_push() {
     let c = Ctx::start();

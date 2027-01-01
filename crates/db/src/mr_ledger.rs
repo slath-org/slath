@@ -63,6 +63,33 @@ pub async fn append(
     Ok(())
 }
 
+/// Notes that `push` moved the target from `old` to `new`, once also if the
+/// push is handled again.
+pub async fn append_target_moved(
+    exec: impl PgExecutor<'_>,
+    mr: MergeRequestId,
+    push: uuid::Uuid,
+    (old, new): (&str, &str),
+    actor: Option<UserId>,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "INSERT INTO mr_ledger (id, mr_id, kind, detail, actor_id)
+         SELECT $1, $2, 'target_moved', $3, $4
+          WHERE NOT EXISTS (
+                SELECT 1 FROM mr_ledger
+                 WHERE mr_id = $2 AND kind = 'target_moved' AND detail = $3
+                   AND created_at >= (SELECT created_at FROM push_events WHERE id = $5))",
+        uuid::Uuid::now_v7(),
+        mr.as_uuid(),
+        serde_json::json!({"old": old, "new": new}),
+        actor.map(|u| *u.as_uuid()),
+        push
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// Every entry, oldest first.
 pub async fn list(exec: impl PgExecutor<'_>, mr: MergeRequestId) -> Result<Vec<Entry>, DbError> {
     let rows = sqlx::query!(
