@@ -62,6 +62,16 @@ impl Services {
         Ok(slath_db::users::list_all(&self.pool, offset as i64, limit as i64).await?)
     }
 
+    /// Holds every active administrator, and fails unless `subject` still is
+    /// one: of two who take it from each other at the same moment, one stays.
+    async fn still_admin(tx: &mut sqlx::PgConnection, subject: &Subject) -> Result<()> {
+        let admins = slath_db::account_deletion::lock_active_admins(tx).await?;
+        match subject {
+            Subject::User { id, .. } if admins.contains(id) => Ok(()),
+            _ => Err(ServiceError::NotFound),
+        }
+    }
+
     /// Suspends or reactivates a user. Suspension signs out all sessions and
     /// revokes all tokens at once.
     pub async fn admin_set_suspended(
@@ -89,6 +99,7 @@ impl Services {
             ));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        Self::still_admin(&mut tx, subject).await?;
         slath_db::users::set_state(&mut *tx, user, !suspended).await?;
         // The person's bots are suspended and reactivated with them; their
         // credentials stay and fail while the bot is suspended.
@@ -208,7 +219,10 @@ impl Services {
         }
         let user = self.admin_target(name).await?;
         Self::not_self(subject, user)?;
-        slath_db::users::set_admin(&self.pool, user, admin).await?;
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        Self::still_admin(&mut tx, subject).await?;
+        slath_db::users::set_admin(&mut *tx, user, admin).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
         let action = if admin {
             "admin.user.grant_admin"
         } else {

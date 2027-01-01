@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The audit log and site administration.
 
-use slath_tests::http::{Client, create_repo, create_token, csrf_token, submit};
+use slath_tests::http::{Client, create_repo, create_token, csrf_token, submit, submit_at_once};
 use slath_tests::server::TestServer;
 
 const PW: &str = "correct horse battery staple";
@@ -271,6 +271,33 @@ fn conf_sec_admin_suspending_revokes_sessions_and_tokens() {
         admin_post(&mut r, "/-/admin/users/boss/suspend", &[]).status,
         409
     );
+}
+
+/// Two administrators who take it from each other, or suspend each other, at
+/// the same moment: one stays, whoever it is.
+#[test]
+fn conf_sec_admin_one_of_two_stays() {
+    const PAGE: &str = "/-/admin/users";
+    let s = TestServer::start_with(&[]);
+    let names = ["boss", "deputy"];
+    for name in names {
+        s.create_user(name, PW, true);
+    }
+    for action in ["revoke-admin", "suspend"] {
+        let paths = ["deputy", "boss"].map(|other| format!("{PAGE}/{other}/{action}"));
+        for _ in 0..8 {
+            let clients = names.map(|n| s.login(n, PW)).into();
+            submit_at_once(clients, |i| (PAGE, paths[i].as_str(), vec![]));
+            assert_eq!(
+                s.db.query_one(
+                    "SELECT count(*)::text FROM users WHERE is_admin AND state = 'active'"
+                ),
+                "1",
+                "{action}"
+            );
+            s.db.execute("UPDATE users SET is_admin = true, state = 'active'");
+        }
+    }
 }
 
 #[test]
