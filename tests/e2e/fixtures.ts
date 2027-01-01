@@ -192,6 +192,7 @@ export function toast(page: Page): Locator {
 export const USERS = {
   admin: { name: "sysadmin", password: "e2e admin password" },
   alice: { name: "alice", password: "slath test password" },
+  newcomer: { name: "e2e-newcomer", password: "slath test password" },
 } as const;
 
 /** Contributes to alice/contrib from forks. */

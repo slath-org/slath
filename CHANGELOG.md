@@ -80,6 +80,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Administrators can turn off the issues of a repository under Settings → General, and turn them on again. The issues are kept.
 - Metrics say how many CI jobs wait for a runner and for how long the oldest one has waited.
 - The API says which commit a merge request landed as (`merged_oid`), also in the answer to a merge.
+- Your work shows new accounts how to start: create a repository or import one.
 - JSON Schemas describe the output of all commands with `--output json`, now also of `upgrade`, `backup`, `fsck`, `migrate`, `setup`, `config`, and `version`.
 - `slath upgrade --check` also checks whether there’s enough disk space for the backup.
 - `slath config check` also checks the files with the password for mail and with the secrets for single sign-on.

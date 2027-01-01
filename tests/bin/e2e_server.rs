@@ -858,6 +858,8 @@ fn seed_outside_contribution(server: &TestServer, git: &GitClient) {
     git.ok(w, &["commit", "-q", "-m", "Initial commit"]);
     git.ok(w, &["push", "-q", &url(&token, "alice/contrib"), "main"]);
     server.create_user("e2e-outsider", PASSWORD, false);
+    // Somebody who has nothing yet: nobody signs in as them to do anything.
+    server.create_user("e2e-newcomer", PASSWORD, false);
     let mut outsider = server.login("e2e-outsider", PASSWORD);
     let theirs =
         slath_tests::http::create_token(&mut outsider, "fork", &["repo:write", "mrs:write"]);

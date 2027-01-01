@@ -7,7 +7,7 @@
 import { type Page } from "@playwright/test";
 import { USERS, expect, listRow, signIn, tapOrClick, test } from "../fixtures";
 
-export type Account = "anon" | "alice" | "admin";
+export type Account = "anon" | "alice" | "admin" | "newcomer";
 
 /** The design catalog, which only debug builds serve (see playwright.config.ts). */
 export const CATALOG = process.env.SLATH_E2E_CATALOG === "0" ? [] : ["", "/foundations", "/frame", "/layout", "/messages", "/forms", "/disclosure", "/lists", "/people", "/controls", "/review", "/code", "/ci"].map(
@@ -132,6 +132,7 @@ export const MIGRATED = [
   "org:",
   // Account, sign-in, and onboarding; "anon:" pages signed out.
   "/",
+  "new:/", // somebody who has nothing there yet
   "/alice",
   "/-/notifications",
   "/-/notifications?all=true",
@@ -167,7 +168,13 @@ export const MIGRATED = [
  * account.
  */
 export async function openPage(page: Page, path: string, salt: string, signedIn?: Account): Promise<Account> {
-  const who: Account = path.startsWith("anon:") ? "anon" : path.startsWith("/-/admin/") ? "admin" : "alice";
+  const who: Account = path.startsWith("anon:")
+    ? "anon"
+    : path.startsWith("new:")
+      ? "newcomer"
+      : path.startsWith("/-/admin/")
+        ? "admin"
+        : "alice";
   if (who !== signedIn) {
     await page.context().clearCookies();
     if (who !== "anon") await signIn(page, USERS[who]);
@@ -218,6 +225,6 @@ export async function openPage(page: Page, path: string, salt: string, signedIn?
       await tapOrClick(page, page.getByRole("button", { name: "Create bot" }));
       await expect(page.getByRole("status").filter({ hasText: "Bot created." })).toBeVisible();
     } else await page.goto(`/${org}${rest}`);
-  } else await page.goto(path.replace(/^anon:/, ""));
+  } else await page.goto(path.replace(/^(anon|new):/, ""));
   return who;
 }

@@ -7,6 +7,18 @@
 {%- include "your_work_tabs.html" %}
 <div class="detail">
 <div class="stack-groups">
+{%- if self.is_new() %}
+{#- Somebody who has just got an account: one thing to do instead of three
+    lists without entries. -#}
+<section class="section" aria-labelledby="start-heading">
+<h2 id="start-heading">Get started</h2>
+<p>Push a project from your computer, or copy one from another server. Later, you’ll find your reviews, merge requests, and issues here.</p>
+<div class="cluster">
+  <a class="button button-primary" href="/-/new">New repository</a>
+  <a class="button" href="/-/import">Import a repository</a>
+</div>
+</section>
+{%- else %}
 {#- Each group: its heading with the count, a readiness bar of its merge
     requests, and the first rows, the most urgent first. -#}
 <section class="section" aria-labelledby="reviews-heading">
@@ -64,6 +76,7 @@
 </ul>
 {%- endif %}
 </section>
+{%- endif %}
 </div>
 <aside class="details-column" aria-label="Your repositories">
   <section class="details-section" aria-labelledby="starred-heading">

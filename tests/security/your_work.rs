@@ -13,7 +13,7 @@ use slath_tests::server::{PASSWORD, TestServer};
 #[test]
 fn conf_rbac_01_your_work_shows_only_what_the_viewer_reads() {
     let s = TestServer::start_with(&[]);
-    for u in ["alice", "bob"] {
+    for u in ["alice", "bob", "carol"] {
         s.create_user(u, PASSWORD, false);
     }
     let mut a = s.login("alice", PASSWORD);
@@ -42,6 +42,16 @@ fn conf_rbac_01_your_work_shows_only_what_the_viewer_reads() {
         &[("assignees", "bob")],
     );
     assert!(r.status < 400, "{}", r.body);
+
+    // Somebody with nothing to do yet is told how to start, and no longer
+    // once there's something.
+    let mut c = s.login("carol", PASSWORD);
+    let home = c.get("/").body;
+    assert!(home.contains("Get started") && home.contains(r#"href="/-/import""#));
+    assert!(!home.contains("Review requests <span"), "{home}");
+    assert_eq!(c.get("/alice/open").status, 200);
+    let home = c.get("/").body;
+    assert!(!home.contains("Get started") && home.contains("Review requests <span"));
 
     // bob opens it, stars it, and finds all of it on his start page.
     let mut b = s.login("bob", PASSWORD);

@@ -946,6 +946,18 @@ struct YourWorkPage {
     mine_bar: projects::ReadinessBar,
 }
 
+impl YourWorkPage {
+    /// Nothing has happened yet, as after somebody's first sign-in.
+    fn is_new(&self) -> bool {
+        let w = &self.work;
+        w.reviews.total == 0
+            && w.mine.total == 0
+            && w.issues.total == 0
+            && w.starred.is_empty()
+            && w.recent.is_empty()
+    }
+}
+
 /// `GET /`: "Your work" for signed-in people, Explore for everyone else.
 pub async fn home(
     state: axum::extract::State<AppState>,
