@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/upgrade.schema.json",
+  "title": "slath upgrade --output json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "check",
+        "preflight"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "False if a check failed; nothing was changed then."
+        },
+        "check": {
+          "type": "boolean",
+          "description": "Whether this is the answer to --check."
+        },
+        "preflight": {
+          "$ref": "#/$defs/preflight"
+        }
+      },
+      "title": "With --check, or if the preflight failed"
+    },
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "up_to_date",
+        "preflight"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "up_to_date": {
+          "const": true
+        },
+        "preflight": {
+          "$ref": "#/$defs/preflight"
+        }
+      },
+      "title": "Nothing to do"
+    },
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "from_version",
+        "to_version",
+        "backup",
+        "restart_required"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "from_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to_version": {
+          "type": "string"
+        },
+        "backup": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The folder of the backup; null with --no-backup."
+        },
+        "restart_required": {
+          "type": "boolean",
+          "description": "A server with the previous version is running."
+        }
+      },
+      "title": "Upgraded"
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "description": "What went wrong, for people."
+        }
+      }
+    },
+    "preflight": {
+      "type": "object",
+      "required": [
+        "from_version",
+        "from_schema",
+        "to_version",
+        "to_schema",
+        "pending",
+        "items",
+        "notes",
+        "required_actions",
+        "background_migrations",
+        "server",
+        "server_running",
+        "interrupted"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Null if it isn't known, as with a database from before 0.3.0."
+        },
+        "from_schema": {
+          "type": "integer"
+        },
+        "to_version": {
+          "type": "string"
+        },
+        "to_schema": {
+          "type": "integer"
+        },
+        "pending": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "The migrations to apply: number and name."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "mark",
+              "detail"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "mark": {
+                "enum": [
+                  "ok",
+                  "warn",
+                  "fail"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "What was checked. One `fail` stops the upgrade."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What changes, from the upgrade notes."
+        },
+        "required_actions": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "What you have to do first: ID (for --accept-action) and text."
+        },
+        "background_migrations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "server": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "version",
+                "schema",
+                "maintenance"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "schema": {
+                  "type": "integer"
+                },
+                "maintenance": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The running server."
+        },
+        "server_running": {
+          "type": "boolean"
+        },
+        "interrupted": {
+          "type": "boolean",
+          "description": "An earlier upgrade stopped before it was done; this one completes it."
+        }
+      }
+    }
+  }
+}

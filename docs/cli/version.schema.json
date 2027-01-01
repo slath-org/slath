@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/version.schema.json",
+  "title": "slath version --json",
+  "type": "object",
+  "required": [
+    "version",
+    "schema",
+    "git"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string"
+    },
+    "schema": {
+      "type": "integer",
+      "description": "The database schema that this version needs."
+    },
+    "git": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The version of Git; null if there's none or it's too old."
+    }
+  }
+}

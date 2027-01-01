@@ -80,6 +80,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Administrators can turn off the issues of a repository under Settings → General, and turn them on again. The issues are kept.
 - Metrics say how many CI jobs wait for a runner and for how long the oldest one has waited.
 - The API says which commit a merge request landed as (`merged_oid`), also in the answer to a merge.
+- JSON Schemas describe the output of all commands with `--output json`, now also of `upgrade`, `backup`, `fsck`, `migrate`, `setup`, `config`, and `version`.
 - `slath upgrade --check` also checks whether there’s enough disk space for the backup.
 - `slath config check` also checks the files with the password for mail and with the secrets for single sign-on.
 
@@ -166,6 +167,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A push with a token that can’t push says so and names the scope it needs, and the page for new tokens preselects it.
 - Amended commits of one to three lines are recognized as the same change if part of their content is still there.
 - If `slath admin apply` stops with an error, it still prints the passwords and tokens that it has made.
+- If the checks before `slath upgrade --output json` fail, it prints one JSON document instead of two.
 - All settings in the section `[storage]` are optional now, as the documentation says.
 - A second `slath-runner run` with the same directory is refused. Before, each of the two removed the other’s jobs.
 - Webhooks that send only IDs no longer contain the merge requests of a merge queue candidate.

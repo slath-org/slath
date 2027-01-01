@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/setup.schema.json",
+  "title": "slath setup --output json",
+  "type": "object",
+  "required": [
+    "ok",
+    "check",
+    "changes",
+    "manual",
+    "steps",
+    "error"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "check": {
+      "type": "boolean",
+      "description": "With --check, nothing was changed."
+    },
+    "changes": {
+      "type": "integer",
+      "description": "Steps that changed something, or would."
+    },
+    "manual": {
+      "type": "integer",
+      "description": "Steps that are left to you."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "step",
+          "kind",
+          "detail"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ok",
+              "change",
+              "manual"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it stopped."
+    }
+  }
+}

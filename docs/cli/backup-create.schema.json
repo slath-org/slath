@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/backup-create.schema.json",
+  "title": "slath backup create --output-format json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "output",
+        "counts",
+        "files"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "output": {
+          "type": "string",
+          "description": "The folder of the backup."
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "What's in it, such as users and repositories."
+        },
+        "files": {
+          "type": "integer",
+          "description": "How many files it has."
+        }
+      }
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "description": "What went wrong, for people."
+        }
+      }
+    }
+  }
+}

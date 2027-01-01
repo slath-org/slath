@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Every `slath admin` command's `--output json` matches its
-//! schema in docs/cli/, on success and on failure.
+//! What the commands print for scripts matches the schemas in docs/cli/, on
+//! success and on failure. `backup`, `upgrade`, and `setup` are checked
+//! where they're tested.
 
 use serde_json::Value;
 use slath_tests::files::serve;
@@ -9,7 +10,7 @@ use slath_tests::fixtures;
 use slath_tests::http::create_repo;
 use slath_tests::server::{GitClient, PASSWORD, TestRepo, TestServer};
 
-fn validate(command: &str, out: &str) -> Value {
+pub fn validate(command: &str, out: &str) -> Value {
     let v: Value =
         serde_json::from_str(out).unwrap_or_else(|e| panic!("{command}: not JSON ({e}): {out}"));
     let path = format!(
@@ -21,6 +22,28 @@ fn validate(command: &str, out: &str) -> Value {
     let errors: Vec<String> = validator.iter_errors(&v).map(|e| e.to_string()).collect();
     assert!(errors.is_empty(), "{command}: {errors:?}\n{v}");
     v
+}
+
+#[test]
+fn conf_ops_08_operations_commands_print_schema_valid_json() {
+    let s = TestServer::start_with(&[]);
+    let (ok, v) = run(&s, "config-check", &["config", "check"], None);
+    assert!(ok && v["checks"].as_array().unwrap().len() > 3, "{v}");
+    let (ok, v) = run(&s, "migrate", &["migrate", "--dry-run"], None);
+    assert!(ok && v["dry_run"] == true, "{v}");
+    assert_eq!(v["migrations"], serde_json::json!([]));
+    let (ok, v) = run(&s, "fsck", &["fsck"], None);
+    assert!(ok && v["repositories"].is_array(), "{v}");
+    let (ok, out, _) = s.slath(&["version", "--json"], None);
+    assert!(ok && validate("version", &out)["schema"].as_i64() > Some(100));
+
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let path = file.path().to_str().unwrap();
+    let (ok, v) = run(&s, "config-migrate", &["config", "migrate", path], None);
+    assert!(ok && v["changes"] == serde_json::json!([]), "{v}");
+    std::fs::write(path, "[storage\n").unwrap();
+    let (ok, v) = run(&s, "config-migrate", &["config", "migrate", path], None);
+    assert!(!ok && v["error"].is_string(), "{v}");
 }
 
 /// Runs a command with `--output json` and checks its output; returns it
@@ -173,6 +196,12 @@ fn conf_ops_08_admin_commands_print_schema_valid_json() {
         )
         .0
     );
+
+    let add = ["admin", "add-email", "--username", "ada", "--email"];
+    for (email, works) in [("ada.two@example.org", true), ("not an address", false)] {
+        let (ok, v) = run(&s, "admin-add-email", &[&add[..], &[email]].concat(), None);
+        assert_eq!(ok, works, "{v}");
+    }
 
     let reset = ["admin", "reset-password", "--username"];
     let (_, v) = run(

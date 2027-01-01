@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/fsck.schema.json",
+  "title": "slath fsck --output json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "repositories"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Whether everything agrees, or was repaired."
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "orphan",
+              "missing_on_disk",
+              "repaired",
+              "unpinned_revisions",
+              "readiness_differences",
+              "missing_revisions",
+              "ref_differences"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Null for a directory without a repository."
+              },
+              "name": {
+                "type": "string",
+                "description": "`namespace/name`, or the directory."
+              },
+              "orphan": {
+                "type": "boolean",
+                "description": "There's a directory, but no repository for it."
+              },
+              "missing_on_disk": {
+                "type": "boolean"
+              },
+              "repaired": {
+                "type": "boolean"
+              },
+              "unpinned_revisions": {
+                "type": "integer"
+              },
+              "readiness_differences": {
+                "type": "integer"
+              },
+              "missing_revisions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "merge_request",
+                    "revision"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "merge_request": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "ref_differences": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "ref",
+                    "old",
+                    "new"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "type": "string"
+                    },
+                    "old": {
+                      "type": "string"
+                    },
+                    "new": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "description": "What went wrong, for people."
+        }
+      }
+    }
+  }
+}

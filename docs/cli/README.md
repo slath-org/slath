@@ -77,11 +77,21 @@ ever have to rename or remove one, the upgrade notes say so.
 | Command | Schema |
 | --- | --- |
 | `slath doctor` | [doctor.schema.json](doctor.schema.json) |
+| `slath version` | [version.schema.json](version.schema.json) |
+| `slath setup` | [setup.schema.json](setup.schema.json) |
+| `slath migrate` | [migrate.schema.json](migrate.schema.json) |
+| `slath upgrade` | [upgrade.schema.json](upgrade.schema.json) |
+| `slath backup create` | [backup-create.schema.json](backup-create.schema.json) |
+| `slath backup restore` | [backup-restore.schema.json](backup-restore.schema.json) |
+| `slath fsck` | [fsck.schema.json](fsck.schema.json) |
+| `slath config check` | [config-check.schema.json](config-check.schema.json) |
+| `slath config migrate` | [config-migrate.schema.json](config-migrate.schema.json) |
 | `slath ci lint` | [ci-lint.schema.json](ci-lint.schema.json) |
 | `slath ci pin` | [ci-pin.schema.json](ci-pin.schema.json) |
 | `slath ci plan` | [ci-plan.schema.json](ci-plan.schema.json) |
 | `slath ci run` | [ci-run.schema.json](ci-run.schema.json) |
 | `slath admin actions-mirror` | [admin-actions-mirror.schema.json](admin-actions-mirror.schema.json) |
+| `slath admin add-email` | [admin-add-email.schema.json](admin-add-email.schema.json) |
 | `slath admin apply` | [admin-apply.schema.json](admin-apply.schema.json) |
 | `slath admin create-bot` | [admin-create-bot.schema.json](admin-create-bot.schema.json) |
 | `slath admin create-user` | [admin-create-user.schema.json](admin-create-user.schema.json) |

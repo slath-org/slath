@@ -729,6 +729,7 @@ async fn upgrade(config_path: &Path, cfg: &Loaded, opts: &Opts) -> Result<ExitCo
     let Some(lock) = lock.filter(|_| p.ok()) else {
         if format == OutputFormat::Json {
             report(&p);
+            return Ok(ExitCode::FAILURE);
         }
         return Err("preflight failed; nothing was changed".to_owned());
     };

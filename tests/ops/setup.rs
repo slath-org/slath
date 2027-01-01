@@ -64,8 +64,7 @@ impl Host {
     /// Runs `slath setup` with `args` and returns its JSON report.
     fn setup(&self, args: &str) -> serde_json::Value {
         let (ok, out) = self.sh(&format!("/usr/local/bin/slath setup --output json {args}"));
-        let v: serde_json::Value = serde_json::from_str(out.lines().last().unwrap_or_default())
-            .unwrap_or_else(|_| panic!("setup {args}: {out}"));
+        let v = crate::cli_schemas::validate("setup", out.lines().last().unwrap_or_default());
         assert!(ok && v["ok"] == true, "setup {args}: {out}");
         v
     }

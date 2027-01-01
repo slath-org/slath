@@ -79,6 +79,7 @@ fn backup(s: &TestServer, out: &Path) {
         None,
     );
     assert!(ok, "backup failed: {stdout}{stderr}");
+    crate::cli_schemas::validate("backup-create", &stdout);
 }
 
 #[test]
@@ -204,7 +205,7 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
         None,
     );
     assert!(ok, "restore failed: {stdout}{stderr}");
-    let summary: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    let summary = crate::cli_schemas::validate("backup-restore", &stdout);
     assert_eq!(summary["ok"], true);
     assert_eq!(summary["missing_keys"].as_array().unwrap().len(), 1);
     assert_eq!(counts(&target.db), counts(&s.db));

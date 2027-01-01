@@ -94,7 +94,7 @@ fn conf_ops_07_check_changes_nothing() {
     let before = (db_checksum(&inst.db), tree_checksum(inst.dir.path()));
     let (ok, out, err) = inst.slath(&["upgrade", "--check", "--output", "json"], None);
     assert!(ok, "{out}{err}");
-    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let v = crate::cli_schemas::validate("upgrade", &out);
     assert_eq!(v["ok"], true);
     assert_eq!(v["preflight"]["from_version"], serde_json::Value::Null);
     assert_eq!(v["preflight"]["from_schema"], 100);
@@ -133,6 +133,9 @@ fn conf_ops_07_failing_preflight_changes_nothing() {
     let (ok, out, _) = inst.slath(&["upgrade", "--yes"], None);
     assert!(!ok);
     assert!(out.contains("downgrades aren't supported"), "{out}");
+    let (ok, out, _) = inst.slath(&["upgrade", "--yes", "--output", "json"], None);
+    let v = crate::cli_schemas::validate("upgrade", &out);
+    assert!(!ok && v["ok"] == false && v["check"] == false, "{v}");
     assert_eq!(schema_version(&inst.db), 9999);
 }
 
@@ -204,9 +207,12 @@ fn conf_ops_07_upgrade_then_restore_the_pre_upgrade_backup() {
         None,
     );
     assert!(ok, "{out}{err}");
-    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let v = crate::cli_schemas::validate("upgrade", &out);
     let backup = v["backup"].as_str().unwrap().to_owned();
     assert!(backup.contains("pre-upgrade-schema100-"), "{backup}");
+    let (ok, out, _) = inst.slath(&["upgrade", "--yes", "--output", "json"], None);
+    let v = crate::cli_schemas::validate("upgrade", &out);
+    assert!(ok && v["up_to_date"] == true, "{v}");
     assert_eq!(
         inst.db.query_one("SELECT backup_path FROM upgrade_history"),
         backup
