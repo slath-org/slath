@@ -98,6 +98,7 @@ export const MIGRATED = [
   "/-/settings/sessions",
   "/-/settings/keys",
   "/-/settings/tokens",
+  "/-/settings/tokens?for=push",
   "/-/settings/bots",
   "/-/settings/blocked",
   "/e2e-spam", // whom alice has blocked

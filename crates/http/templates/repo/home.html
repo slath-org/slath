@@ -38,7 +38,7 @@
     </div>
     {%- endfor %}
   </div>
-  <p class="text-secondary">Over HTTPS, the password is a <a href="/-/settings/tokens">personal access token</a>.</p>
+  <p class="text-secondary">Over HTTPS, the password is a <a href="/-/settings/tokens?for=push">personal access token</a> with the scope <code>repo:write</code>. Over SSH, you need an <a href="/-/settings/keys">SSH key</a>.</p>
   {%- else %}
   {%- call msg::empty("Nothing has been pushed yet.") %}{% endcall %}
   {%- endif %}

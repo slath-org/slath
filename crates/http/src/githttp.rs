@@ -28,7 +28,7 @@ use axum::routing::{get, post};
 use base64::Engine;
 use futures_util::{Stream, StreamExt, TryStreamExt};
 use serde::Deserialize;
-use slath_core::authz::Subject;
+use slath_core::authz::{Credential, Scope, Subject};
 use slath_core::credential::CredentialKind;
 use slath_git::transport::{self, HookEnv, Service};
 use slath_service::ServiceError;
@@ -134,6 +134,8 @@ enum Denied {
     /// The repository is visible, but the token's scopes don't let it
     /// read code (a token for issues only, or a bot's claim token).
     ReadForbidden,
+    /// The token's scopes don't let it push, whatever its user may do.
+    WriteForbidden,
     /// A work-orders-only bot pushing with its own token.
     WorkOrdersOnly,
     Internal,
@@ -160,6 +162,11 @@ impl IntoResponse for Denied {
             Self::ReadForbidden => (
                 StatusCode::FORBIDDEN,
                 "this token can’t read repositories; it needs the repo:read scope\n",
+            )
+                .into_response(),
+            Self::WriteForbidden => (
+                StatusCode::FORBIDDEN,
+                "this token can’t push; create one with the repo:write scope (Settings > Access tokens)\n",
             )
                 .into_response(),
             Self::WorkOrdersOnly => (
@@ -220,6 +227,19 @@ async fn subject(state: &AppState, headers: &HeaderMap) -> Result<Subject, Denie
     }
 }
 
+/// Whether the scopes of a personal or bot token include pushing.
+fn may_push(subject: &Subject) -> bool {
+    match subject {
+        Subject::User {
+            credential: Credential::Token {
+                scopes, job: None, ..
+            },
+            ..
+        } => scopes.contains(&Scope::RepoWrite),
+        _ => true,
+    }
+}
+
 async fn authorize(
     state: &AppState,
     subject: &Subject,
@@ -252,6 +272,7 @@ async fn authorize(
             Err(Denied::WorkOrdersOnly)
         }
         Err(ServiceError::Forbidden) if !write => Err(Denied::ReadForbidden),
+        Err(ServiceError::Forbidden) if !may_push(subject) => Err(Denied::WriteForbidden),
         Err(ServiceError::Forbidden) => Err(Denied::Forbidden),
         Err(e) => {
             tracing::error!(error = %e, "git transport authorization failed");

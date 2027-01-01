@@ -698,6 +698,15 @@ impl TokensPage<'_> {
     }
 }
 
+#[derive(Deserialize)]
+struct TokensQuery {
+    status: Option<String>,
+    /// `push` from pages that show how to push. Only this one, so that a
+    /// link can't prepare a token that may do more.
+    #[serde(rename = "for")]
+    purpose: Option<String>,
+}
+
 fn scope_choices(is_admin: bool, chosen: &[String]) -> Vec<(&'static str, &'static str, bool)> {
     slath_core::authz::Scope::ALL
         .iter()
@@ -759,16 +768,20 @@ async fn tokens_page(
     State(state): State<AppState>,
     ctx: PageCtx,
     RequireSession(session): RequireSession,
-    Query(q): Query<StatusQuery>,
+    Query(q): Query<TokensQuery>,
 ) -> Result<Response, AppError> {
     let tokens = tokens_view(&state, &session).await?;
+    let scope = match q.purpose.as_deref() {
+        Some("push") => slath_core::authz::Scope::RepoWrite,
+        _ => slath_core::authz::Scope::RepoRead,
+    };
     Ok(render(&TokensPage {
         ctx,
         tab: "tokens",
         tokens,
         message: status_message(q.status.as_deref()),
         errors: Vec::new(),
-        scopes: scope_choices(session.row.is_admin, &["repo:read".to_owned()]),
+        scopes: scope_choices(session.row.is_admin, &[scope.as_str().to_owned()]),
         expiry: expiry_choices(Some(slath_service::tokens::DEFAULT_EXPIRY_DAYS)),
         name: String::new(),
         created: None,

@@ -158,6 +158,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - An organization’s audit log contains everything about its repositories from now on, such as branch protection and secrets; before, some was missing.
 - An organization’s audit log is in its side menu now. Owners had to know its address before, and it showed the menu of the administration.
 - Deleting an account no longer asks for repositories to be transferred, which isn’t possible.
+- A push with a token that can’t push says so and names the scope it needs, and the page for new tokens preselects it.
 
 ## [0.4.1] - 2026-12-22
 

@@ -153,3 +153,61 @@ fn a_branch_for_one_change_and_people_without_the_right_change_no_default() {
     assert!(ok, "{said}");
     assert!(!said.contains("default branch"), "{said}");
 }
+
+#[test]
+fn a_push_with_a_token_that_can_only_read_says_what_it_lacks() {
+    let c = Ctx::new("main");
+    c.commit("one");
+    let token = c.token("alice", &["repo:read"]);
+    let (ok, said) = c.push(&token, &["main"]);
+    assert!(!ok);
+    assert!(
+        said.contains("this token can’t push; create one with the repo:write scope"),
+        "{said}"
+    );
+    // The page of the empty repository prepares one that can.
+    let mut alice = c.s.login("alice", PASSWORD);
+    assert!(
+        alice
+            .get("/alice/demo")
+            .body
+            .contains("/-/settings/tokens?for=push")
+    );
+    let chosen = |page: String| {
+        let boxes = page
+            .split("<input")
+            .filter(|i| i.contains(r#"name="scopes""#));
+        let on = boxes.filter(|i| i.split('>').next().unwrap().contains(" checked"));
+        on.map(|i| {
+            i.split(r#"value=""#)
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        chosen(alice.get("/-/settings/tokens?for=push").body),
+        ["repo:write"]
+    );
+    assert_eq!(
+        chosen(alice.get("/-/settings/tokens?for=admin").body),
+        ["repo:read"]
+    );
+    assert_eq!(chosen(alice.get("/-/settings/tokens").body), ["repo:read"]);
+
+    // Without the right to push, the scope isn't what's missing.
+    c.s.create_user("bob", PASSWORD, false);
+    let mut admin = c.s.login("alice", PASSWORD);
+    let writer = create_token(&mut admin, "admin", &["repo:write"]);
+    let role = json!({"role": "read"});
+    let path = format!("{REPO}/collaborators/bob");
+    let r = c.s.client().api("PUT", &path, Some(&writer), Some(&role));
+    assert!(r.status < 300, "{}", r.body);
+    let (ok, said) = c.push(&c.token("bob", &["repo:write"]), &["main"]);
+    assert!(!ok);
+    assert!(said.contains("you don’t have permission to push"), "{said}");
+}
